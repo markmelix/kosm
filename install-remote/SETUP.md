@@ -12,20 +12,14 @@ has no public ingress.
 
 ## Configure Authentik
 
-Create an OAuth2/OpenID provider and an application with slug `kosm`.
+The Socrat Authentik blueprint creates the public provider `kosm-cli`, the
+application `kosm`, and the admission group `kosm-developers`. Add approved
+users to the group after the blueprint applies. The provider uses the
+existing MFA flow, an RSA signing key, and the strict PKCE callback
+`http://127.0.0.1:43873/callback`. Signed access tokens carry a `groups` claim.
 
-- Set the client type to **Public** and client ID to `kosm-cli`.
-- Use the existing MFA authorization flow and authorize only the group
-  `kosm-developers` on the application.
-- Use authorization code flow with PKCE and a strict redirect URI of
-  `http://127.0.0.1:43873/callback`.
-- Select an RSA signing key and per-provider issuer mode. The expected issuer
-  is `https://auth.socrat.alchemmist.xyz/application/o/kosm/`.
-- Include an array named `groups` in signed tokens with the user's group names.
-  Use an OAuth scope mapping for `profile` if the default mapping does not
-  provide this claim, and enable inclusion of mapped claims in tokens.
-- Give access tokens a short lifetime suitable for releases. The CLI asks the
-  user to sign in again after expiry.
+For installations outside Socrat, configure an equivalent application using
+the issuer and client ID specified in the API Deployment.
 
 ## Configure the builder
 
@@ -69,7 +63,9 @@ Run **Publish controller** on Kosm `main` to publish the controller and API.
 In the Homelab overlay, point the Kosm resource URL at
 `//install-remote?ref=<source-commit>` and pin both image digests using
 Kustomize's `images` entries. Keep `kosm-harbor-pull` available in
-`kosm-test`. The existing wildcard DNS covers the API hostname.
+`kosm-test`. Keep the API Ingress and public DNS records gated until the Socrat operator
+admits the exact API hostname through the managed public-web mechanism.
+Application hostnames require their own admission before public rollout.
 
 After Argo CD syncs, check `GET https://kosm.apps.socrat.alchemmist.xyz/healthz`.
 Then use the CLI from a machine that can reach the API and Authentik:
