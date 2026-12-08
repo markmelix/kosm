@@ -15,13 +15,14 @@ import (
 type object = map[string]any
 
 type controller struct {
-	client       *kube.Client
-	namespace    string
-	domain       string
-	ingressClass string
-	issuer       string
-	pullSecret   string
-	imagePrefix  string
+	client              *kube.Client
+	namespace           string
+	domain              string
+	ingressClass        string
+	issuer              string
+	wildcardCertificate string
+	pullSecret          string
+	imagePrefix         string
 }
 
 func main() {
@@ -31,13 +32,14 @@ func main() {
 	}
 
 	c := controller{
-		client:       client,
-		namespace:    os.Getenv("KOSM_NAMESPACE"),
-		domain:       os.Getenv("KOSM_DOMAIN"),
-		ingressClass: os.Getenv("KOSM_INGRESS_CLASS"),
-		issuer:       os.Getenv("KOSM_ISSUER"),
-		pullSecret:   os.Getenv("KOSM_PULL_SECRET"),
-		imagePrefix:  os.Getenv("KOSM_IMAGE_PREFIX"),
+		client:              client,
+		namespace:           os.Getenv("KOSM_NAMESPACE"),
+		domain:              os.Getenv("KOSM_DOMAIN"),
+		ingressClass:        os.Getenv("KOSM_INGRESS_CLASS"),
+		issuer:              os.Getenv("KOSM_ISSUER"),
+		wildcardCertificate: os.Getenv("KOSM_WILDCARD_CERTIFICATE"),
+		pullSecret:          os.Getenv("KOSM_PULL_SECRET"),
+		imagePrefix:         os.Getenv("KOSM_IMAGE_PREFIX"),
 	}
 	if c.namespace == "" || c.domain == "" || c.ingressClass == "" || c.imagePrefix == "" {
 		log.Fatal("namespace, domain, ingress class and image prefix are required")
@@ -76,7 +78,7 @@ func (c controller) reconcile(path string, service api.Service) error {
 	status.ObservedGeneration = service.Metadata.Generation
 
 	scheme := "http"
-	if c.issuer != "" {
+	if c.certificateName("") != "" {
 		scheme = "https"
 	}
 	host := service.Metadata.Name + "." + c.domain
@@ -135,7 +137,8 @@ func (c controller) rollout(service api.Service, host string) (string, string) {
 }
 
 func (c controller) endpointState(name, base string) (string, string) {
-	if c.issuer == "" {
+	certificateName := c.certificateName(name)
+	if certificateName == "" {
 		return "Ready", "Application rollout completed"
 	}
 
@@ -144,7 +147,7 @@ func (c controller) endpointState(name, base string) (string, string) {
 			Conditions []condition
 		}
 	}
-	err := c.client.Do(http.MethodGet, "/apis/cert-manager.io/v1"+base+"/certificates/"+name+"-tls", "", nil, &certificate)
+	err := c.client.Do(http.MethodGet, "/apis/cert-manager.io/v1"+base+"/certificates/"+certificateName, "", nil, &certificate)
 	var apiError *kube.Error
 	if errors.As(err, &apiError) && apiError.Code == http.StatusNotFound {
 		return "Progressing", "Waiting for cert-manager to create the Certificate"
@@ -161,5 +164,5 @@ func (c controller) endpointState(name, base string) (string, string) {
 		}
 	}
 
-	return "Progressing", fmt.Sprintf("Waiting for certificate %s-tls", name)
+	return "Progressing", fmt.Sprintf("Waiting for certificate %s", certificateName)
 }

@@ -112,10 +112,22 @@ func (c controller) ingress(name, host string) object {
 			}}},
 		}},
 	}
-	if c.issuer != "" {
-		metadata["annotations"] = object{"cert-manager.io/cluster-issuer": c.issuer}
-		spec["tls"] = []object{{"hosts": []string{host}, "secretName": name + "-tls"}}
+	if certificate := c.certificateName(name); certificate != "" {
+		if c.wildcardCertificate == "" {
+			metadata["annotations"] = object{"cert-manager.io/cluster-issuer": c.issuer}
+		}
+		spec["tls"] = []object{{"hosts": []string{host}, "secretName": certificate}}
 	}
 
 	return object{"apiVersion": "networking.k8s.io/v1", "kind": "Ingress", "metadata": metadata, "spec": spec}
+}
+
+func (c controller) certificateName(name string) string {
+	if c.wildcardCertificate != "" {
+		return c.wildcardCertificate
+	}
+	if c.issuer != "" {
+		return name + "-tls"
+	}
+	return ""
 }
