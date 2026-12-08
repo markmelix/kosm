@@ -14,6 +14,6 @@
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
 - Write short, lowercase commit subjects without prefixes such as `feat:`. For example, use `make a basic prototype`.
 - Omit the project name when the repository already makes it clear. Mention it when it improves clarity.
-- Use level-three Markdown headings (`###`) in pull request and issue descriptions. If the description needs only one heading, omit it and write the text directly.
-- Omit verification details from pull request and issue descriptions.
+- Start top-level headings in pull request and issue descriptions at `###`. Use `####` for subsections and add one `#` for each deeper level. If the description needs only one heading, omit it and write the text directly.
+- Omit routine verification from pull request and issue descriptions. Skip separate verification sections, lists of test, build, and lint commands you ran, and routine pass results. Mention failed or pending checks when they affect review or rollout.
 - Ask before force-pushing.
