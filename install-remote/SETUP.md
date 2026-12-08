@@ -65,7 +65,13 @@ In the Homelab overlay, point the Kosm resource URL at
 Kustomize's `images` entries. Keep `kosm-harbor-pull` available in
 `kosm-test`. Keep the API Ingress and public DNS records gated until the Socrat operator
 admits the exact API hostname through the managed public-web mechanism.
-Application hostnames require their own admission before public rollout.
+To admit future applications without individual DNS changes, the public entrance
+can admit the entire apps suffix through the managed Kosm canary. Provision a
+DNS-01 Certificate and Secret with the same name in `kosm-test`, then set
+`KOSM_WILDCARD_CERTIFICATE` to that name on the controller. The Certificate must
+cover `*.apps.socrat.alchemmist.xyz`. Kosm uses the shared certificate for
+each generated hostname and waits for it to be ready. Only the DNS publisher
+and public entrance need a one-time platform change.
 
 After Argo CD syncs, check `GET https://kosm.apps.socrat.alchemmist.xyz/healthz`.
 Then use the CLI from a machine that can reach the API and Authentik:
