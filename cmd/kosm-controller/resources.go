@@ -1,0 +1,121 @@
+package main
+
+import (
+	"net/http"
+
+	"github.com/markmelix/kosm/internal/api"
+)
+
+type condition struct {
+	Type    string
+	Status  string
+	Reason  string
+	Message string
+}
+
+type deploymentState struct {
+	Metadata api.Metadata
+	Status   struct {
+		ObservedGeneration int64
+		Replicas           int
+		UpdatedReplicas    int
+		AvailableReplicas  int
+		Conditions         []condition
+	}
+}
+
+func (c controller) apply(path, name string, service api.Service, resource object, result any) error {
+	resource["metadata"].(object)["name"] = name
+	resource["metadata"].(object)["namespace"] = c.namespace
+	resource["metadata"].(object)["ownerReferences"] = []object{{
+		"apiVersion": api.Version,
+		"kind":       api.Kind,
+		"name":       service.Metadata.Name,
+		"uid":        service.Metadata.UID,
+		"controller": true,
+	}}
+
+	return c.client.Do(http.MethodPatch, path+"/"+name+"?fieldManager=kosm-controller", "application/apply-patch+yaml", resource, result)
+}
+
+func (c controller) deployment(service api.Service) object {
+	labels := object{api.OwnerLabel: service.Metadata.UID}
+	pod := object{
+		"automountServiceAccountToken": false,
+		"securityContext": object{
+			"runAsNonRoot":   true,
+			"seccompProfile": object{"type": "RuntimeDefault"},
+		},
+		"containers": []object{{
+			"name":           "app",
+			"image":          service.Spec.Image,
+			"ports":          []object{{"name": "http", "containerPort": service.Spec.Port}},
+			"readinessProbe": object{"httpGet": object{"path": "/", "port": "http"}},
+			"securityContext": object{
+				"allowPrivilegeEscalation": false,
+				"capabilities":             object{"drop": []string{"ALL"}},
+			},
+			"resources": object{
+				"requests": object{"cpu": "25m", "memory": "32Mi"},
+				"limits":   object{"memory": "128Mi"},
+			},
+		}},
+	}
+	if c.pullSecret != "" {
+		pod["imagePullSecrets"] = []object{{"name": c.pullSecret}}
+	}
+
+	return object{
+		"apiVersion": "apps/v1",
+		"kind":       "Deployment",
+		"metadata":   object{"labels": labels},
+		"spec": object{
+			"replicas":                1,
+			"progressDeadlineSeconds": 180,
+			"strategy": object{
+				"type":          "RollingUpdate",
+				"rollingUpdate": object{"maxSurge": 1, "maxUnavailable": 0},
+			},
+			"selector": object{"matchLabels": labels},
+			"template": object{
+				"metadata": object{"labels": labels},
+				"spec":     pod,
+			},
+		},
+	}
+}
+
+func serviceObject(service api.Service) object {
+	labels := object{api.OwnerLabel: service.Metadata.UID}
+
+	return object{
+		"apiVersion": "v1",
+		"kind":       "Service",
+		"metadata":   object{"labels": labels},
+		"spec": object{
+			"selector": labels,
+			"ports":    []object{{"name": "http", "port": 80, "targetPort": "http"}},
+		},
+	}
+}
+
+func (c controller) ingress(name, host string) object {
+	metadata := object{}
+	spec := object{
+		"ingressClassName": c.ingressClass,
+		"rules": []object{{
+			"host": host,
+			"http": object{"paths": []object{{
+				"path":     "/",
+				"pathType": "Prefix",
+				"backend":  object{"service": object{"name": name, "port": object{"number": 80}}},
+			}}},
+		}},
+	}
+	if c.issuer != "" {
+		metadata["annotations"] = object{"cert-manager.io/cluster-issuer": c.issuer}
+		spec["tls"] = []object{{"hosts": []string{host}, "secretName": name + "-tls"}}
+	}
+
+	return object{"apiVersion": "networking.k8s.io/v1", "kind": "Ingress", "metadata": metadata, "spec": spec}
+}
