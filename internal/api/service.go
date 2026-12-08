@@ -1,0 +1,57 @@
+package api
+
+import (
+	"regexp"
+	"strings"
+)
+
+const (
+	Version    = "platform.kosm.io/v1alpha1"
+	Resource   = "kosmservices"
+	Kind       = "KosmService"
+	OwnerLabel = "platform.kosm.io/service-uid"
+)
+
+type Metadata struct {
+	Name              string  `json:"name"`
+	UID               string  `json:"uid,omitempty"`
+	Generation        int64   `json:"generation,omitempty"`
+	ResourceVersion   string  `json:"resourceVersion,omitempty"`
+	DeletionTimestamp *string `json:"deletionTimestamp,omitempty"`
+}
+
+type Service struct {
+	APIVersion string   `json:"apiVersion"`
+	Kind       string   `json:"kind"`
+	Metadata   Metadata `json:"metadata"`
+	Spec       Spec     `json:"spec"`
+	Status     Status   `json:"status,omitempty"`
+}
+
+type Spec struct {
+	Image string `json:"image"`
+	Port  int    `json:"port"`
+}
+
+type Status struct {
+	ObservedGeneration int64  `json:"observedGeneration"`
+	Phase              string `json:"phase"`
+	Message            string `json:"message"`
+	URL                string `json:"url"`
+	Current            *Spec  `json:"current"`
+	Previous           *Spec  `json:"previous"`
+}
+
+func ValidName(name string) bool {
+	return namePattern.MatchString(name)
+}
+
+func ValidImage(image, prefix, name string) bool {
+	digest, ok := strings.CutPrefix(image, strings.TrimSuffix(prefix, "/")+"/"+name+"@")
+	return ok && digestPattern.MatchString(digest)
+}
+
+var (
+	namePattern   = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
+	digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+)
