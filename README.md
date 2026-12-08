@@ -17,21 +17,15 @@ HTTP success response at `/` on the declared port.
 
 ### Publish the controller
 
-Create a private project named `kosm` at
-`harbor.socrat.alchemmist.xyz`. Give the build identity pull and push access and
-use a separate pull-only robot for the cluster. Run `docker login` with the
-build identity, then build and push the controller from the Kosm repository.
+Use the private `kosm` project at `harbor.socrat.alchemmist.xyz`. Give the CI
+robot pull and push access, and use a separate pull-only robot for the cluster.
+Set `HARBOR_USERNAME` and `HARBOR_PASSWORD` in the Kosm repository's Actions
+secrets using the CI robot's full name and secret.
 
-```sh
-docker buildx build --platform linux/amd64 --push \
-  --tag harbor.socrat.alchemmist.xyz/kosm/controller:pilot-1 \
-  --metadata-file /tmp/kosm-controller-build.json .
-jq -r '."containerimage.digest"' /tmp/kosm-controller-build.json
-```
-
-Push the Kosm source to a Git repository readable by Argo CD. Record its full
-commit SHA and the controller image digest. Configure Argo's repository
-credentials if the repository is private.
+Run **Publish controller** in GitHub Actions on `main`. The workflow pushes a
+Linux amd64 image tagged with the source commit SHA. Copy the digest from the
+run summary into the Homelab installation PR. GitHub Actions only publishes
+the image, and Argo CD rolls it out after the Homelab change merges.
 
 ### Open the homelab PR
 
