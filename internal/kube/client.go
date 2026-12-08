@@ -2,6 +2,7 @@ package kube
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -43,12 +44,18 @@ func InCluster() (*Client, error) {
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
 
 	return &Client{
-		http:    &http.Client{Transport: transport, Timeout: 15 * time.Second},
+		http:    &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		baseURL: "https://kubernetes.default.svc",
 	}, nil
 }
 
 func (c *Client) Do(method, path, contentType string, input, output any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return c.DoContext(ctx, method, path, contentType, input, output)
+}
+
+func (c *Client) DoContext(ctx context.Context, method, path, contentType string, input, output any) error {
 	var payload []byte
 	if input != nil {
 		var err error
@@ -58,14 +65,27 @@ func (c *Client) Do(method, path, contentType string, input, output any) error {
 		}
 	}
 
-	request, err := http.NewRequest(method, c.baseURL+path, bytes.NewReader(payload))
+	body, err := c.Request(ctx, method, path, contentType, bytes.NewReader(payload))
 	if err != nil {
 		return err
+	}
+	defer body.Close()
+
+	if output != nil {
+		return json.NewDecoder(body).Decode(output)
+	}
+	return nil
+}
+
+func (c *Client) Request(ctx context.Context, method, path, contentType string, input io.Reader) (io.ReadCloser, error) {
+	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, input)
+	if err != nil {
+		return nil, err
 	}
 
 	token, err := os.ReadFile(account + "token")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
@@ -73,17 +93,13 @@ func (c *Client) Do(method, path, contentType string, input, output any) error {
 
 	response, err := c.http.Do(request)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer response.Body.Close()
 
 	if response.StatusCode >= 300 {
+		defer response.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return &Error{Code: response.StatusCode, Message: string(body)}
+		return nil, &Error{Code: response.StatusCode, Message: string(body)}
 	}
-	if output != nil {
-		return json.NewDecoder(response.Body).Decode(output)
-	}
-
-	return nil
+	return response.Body, nil
 }

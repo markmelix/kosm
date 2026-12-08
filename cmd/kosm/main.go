@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -23,6 +25,7 @@ type cli struct {
 	registry  string
 	platform  string
 	manifest  manifest
+	remote    *remoteClient
 }
 
 func main() {
@@ -36,7 +39,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	const usage = "Usage: kosm <validate|deploy|status|logs|open|rollback|destroy>"
+	const usage = "Usage: kosm <login|validate|deploy|status|logs|open|rollback|destroy>"
 
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println(usage)
@@ -62,6 +65,11 @@ func run(ctx context.Context, args []string) error {
 		return errors.New(usage)
 	}
 
+	endpoint := strings.TrimRight(env("KOSM_API_URL", api.DefaultEndpoint), "/")
+	if args[0] == "login" {
+		return login(ctx, endpoint)
+	}
+
 	config, err := readManifest()
 	if err != nil {
 		return err
@@ -73,6 +81,14 @@ func run(ctx context.Context, args []string) error {
 		platform:  env("KOSM_BUILD_PLATFORM", "linux/amd64"),
 		manifest:  config,
 	}
+	if args[0] != "validate" && os.Getenv("KOSM_LEGACY") != "1" {
+		token, err := loadSession(endpoint)
+		if err != nil {
+			return err
+		}
+		app.remote = &remoteClient{endpoint: endpoint, token: token}
+	}
+
 	switch args[0] {
 	case "validate":
 		if err := checkDockerfile(); err != nil {
@@ -104,6 +120,14 @@ func (c cli) withService(ctx context.Context, action func(api.Service) error) er
 }
 
 func (c cli) get(ctx context.Context) (api.Service, error) {
+	if c.remote != nil {
+		var service api.Service
+		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		err := c.remote.json(requestCtx, http.MethodGet, c.remotePath(), nil, &service)
+		return service, err
+	}
+
 	out, err := c.kubectl(ctx, "get", api.Resource+".platform.kosm.io", c.manifest.Service.Name, "-o", "json")
 	if err != nil {
 		return api.Service{}, err
@@ -122,6 +146,15 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 			fmt.Printf("%s\n%s\n", service.Status.Message, service.Status.URL)
 		}
 	case "logs":
+		if c.remote != nil {
+			body, err := c.remote.request(ctx, http.MethodGet, c.remotePath()+"/logs", "", nil)
+			if err != nil {
+				return err
+			}
+			defer body.Close()
+			_, err = io.Copy(os.Stdout, body)
+			return err
+		}
 		return stream(ctx, "kubectl", "-n", c.namespace, "logs", "-l", api.OwnerLabel+"="+service.Metadata.UID, "--all-containers=true", "--prefix=true", "--tail=100", "-f")
 	case "open":
 		if service.Status.URL == "" {
@@ -133,6 +166,9 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 		}
 		return stream(ctx, program, service.Status.URL)
 	case "destroy":
+		if c.remote != nil {
+			return c.remoteDestroy(ctx)
+		}
 		return stream(ctx, "kubectl", "-n", c.namespace, "delete", api.Resource+".platform.kosm.io", service.Metadata.Name, "--cascade=foreground", "--timeout=2m")
 	}
 	return nil

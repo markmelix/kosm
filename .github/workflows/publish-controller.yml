@@ -37,3 +37,19 @@ jobs:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           printf 'Image: `harbor.socrat.alchemmist.xyz/kosm/controller@%s`\n' "${IMAGE_DIGEST}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Build and push API
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          file: Dockerfile.api
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: harbor.socrat.alchemmist.xyz/kosm/api:${{ github.sha }}
+
+      - name: Record published API image
+        env:
+          IMAGE_DIGEST: ${{ steps.api.outputs.digest }}
+        run: |
+          printf 'API image: `harbor.socrat.alchemmist.xyz/kosm/api@%s`\n' "${IMAGE_DIGEST}" >> "${GITHUB_STEP_SUMMARY}"

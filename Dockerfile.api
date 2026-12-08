@@ -1,0 +1,17 @@
+FROM moby/buildkit:v0.27.1@sha256:1e110c71d389d6d24f67b9438e2f7b8da749a6ff407b22a1631e025c95599368 AS buildkit
+
+FROM golang:1.24 AS build
+
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY cmd/kosm-api ./cmd/kosm-api
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -o /kosm-api ./cmd/kosm-api
+
+FROM scratch
+
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /kosm-api /kosm-api
+COPY --from=buildkit /usr/bin/buildctl /usr/bin/buildctl
+USER 65532:65532
+ENTRYPOINT ["/kosm-api"]
