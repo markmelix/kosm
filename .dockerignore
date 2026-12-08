@@ -9,3 +9,7 @@
 !internal/api/*.go
 !internal/kube/
 !internal/kube/*.go
+!cmd/kosm-api/
+!cmd/kosm-api/*.go
+!internal/buildcontext/
+!internal/buildcontext/*.go

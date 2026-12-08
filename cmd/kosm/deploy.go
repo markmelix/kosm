@@ -17,6 +17,15 @@ import (
 )
 
 func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
+	if image == "" && c.remote != nil {
+		buildCtx, cancel := context.WithTimeout(ctx, 11*time.Minute)
+		defer cancel()
+		service, err := c.remoteBuild(buildCtx)
+		if err != nil {
+			return err
+		}
+		return c.wait(ctx, service, timeout)
+	}
 	if image == "" {
 		var err error
 		image, err = c.build(ctx)
@@ -26,7 +35,7 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 	}
 
 	name := c.manifest.Service.Name
-	if !api.ValidImage(image, c.registry, name) {
+	if c.remote == nil && !api.ValidImage(image, c.registry, name) {
 		return fmt.Errorf("Use an image in %s/%s pinned by SHA-256 digest", c.registry, name)
 	}
 
@@ -36,6 +45,17 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 }
 
 func (c cli) applyAndWait(ctx context.Context, metadata api.Metadata, spec api.Spec, timeout time.Duration) error {
+	if c.remote != nil {
+		var service api.Service
+		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		release := api.ReleaseRequest{Spec: spec, ResourceVersion: metadata.ResourceVersion}
+		if err := c.remote.json(requestCtx, http.MethodPut, c.remotePath(), release, &service); err != nil {
+			return err
+		}
+		return c.wait(ctx, service, timeout)
+	}
+
 	data, err := json.Marshal(map[string]any{
 		"apiVersion": api.Version,
 		"kind":       api.Kind,

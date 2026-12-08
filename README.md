@@ -6,6 +6,13 @@ Kosm is a prototype PaaS for deploying stateless HTTP services on Socrat. Run
 
 See the [initial specification](specs/22-11-2026-initial.md) for the architecture.
 
+## Deploy through the API
+
+With the [remote deployment overlay](install-remote/SETUP.md) installed, use
+`kosm login` once per session and run `kosm deploy` in your app repository.
+The API uses Authentik and builds the image remotely. Set `KOSM_API_URL` to use
+another HTTPS API endpoint.
+
 ## Install the sandbox on Socrat
 
 The installation uses one trusted sandbox namespace, `kosm-test`. Anyone with
@@ -56,15 +63,8 @@ spec:
       selfHeal: true
 ```
 
-In the same PR, add `"*.apps.socrat": [HOME],` to `STATIC_A` in
-`ansible/scripts/public_dns_zone.py`. Use the public DNS runbook
-(`docs/network/public-entry/public-dns.md`) to verify an isolated wildcard
-addition and roll out the rendered zone to the authoritative servers. The
-wildcard points only at the HOME web entrance. Its Traefik picks up
-`ingressClassName: traefik`, and the default solver of
-`letsencrypt-http01` issues an individual certificate for each service. Verify
-that the home provider serves the namespace and that external HTTP reaches it
-before attempting issuance. This pilot depends on HOME availability.
+Public service hostnames must be admitted through Socrat's managed public-web
+mechanism. The controller sandbox can be installed before public DNS admission.
 
 After Argo creates the namespace, create the pull secret from a dedicated
 Docker config containing only the pull robot credentials. Bind the developer
@@ -84,11 +84,12 @@ dig +short hello.apps.socrat.alchemmist.xyz
 
 Build the CLI from Kosm and run it from the test-app repository root. The CLI
 uses the current kubeconfig context and the Docker build identity from
-`docker login`.
+`docker login` when `KOSM_LEGACY=1` is set.
 
 ```sh
 go build -o /tmp/kosm ./cmd/kosm
 cd ../test-app
+export KOSM_LEGACY=1
 /tmp/kosm validate
 /tmp/kosm deploy
 curl -fsS https://hello.apps.socrat.alchemmist.xyz/
