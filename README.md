@@ -118,38 +118,23 @@ desired configuration and the two most recent successful configurations.
 
 ### Issues and pull requests
 
-- Start issue and pull request titles with a capital letter. Examples include
-  `Support custom domains` and `Add remote deployment`.
-- Start description headings at `###` and use `####` for subsections. Add one
-  `#` for each deeper level. If a description needs only one heading, omit it.
-- Omit routine verification commands and passing results from descriptions.
-  Mention failed or pending checks that affect review or rollout.
-- Make every repository change through a pull request. Create a short,
-  descriptive branch before editing, such as `basic-prototype`. Skip branch
-  prefixes such as `feat/`. Push the branch and open a PR once the changes
-  are ready to share.
-- Describe the change in the PR and link the relevant issue when one exists.
-  Leave the PR open for review unless a merge has been requested.
+- Make changes on a branch and open a PR. Explain the change and link the
+  relevant issue.
+- Start issue and PR titles with a capital letter.
+- Use short branch names like `basic-prototype`.
+- Start description headings at `###` and nest from there. Omit a lone heading.
 
 ### Commits
 
-- Start every commit subject with an imperative verb in its base form, such
-  as `add`, `fix`, or `make`. Keep the entire subject lowercase and skip
-  prefixes such as `feat:`.
-- Limit the subject to 50 characters, including the space and
-  `(#<number>)` suffix when present.
-- Describe one main action. For a PR with several changes, use the primary
-  change in the squash subject and cover the rest in the PR description.
-  Include the project name only when it improves clarity.
+- Start with an imperative verb like `add`, `fix`, or `make`.
+- Keep the subject lowercase, skip prefixes like `feat:`, and describe one
+  main change.
+- Use at most 50 characters, including the ` (#<number>)` suffix if present.
 
 ### Merging
 
-- When authorized to merge into `main`, use **Squash and merge**. End the
-  subject with the PR number in `(#<number>)` format. For example, use
-  `add authenticated remote deployment (#5)`.
-- Clear the squash commit body. After merging, verify the subject and empty
-  body on `main`.
-- Switch to `main` and delete the source branch locally and on `origin` after
-  checking that each ref still points to the merged PR head. If either has
-  new commits, keep that ref and report the divergence.
-- Ask before force-pushing.
+- Leave PRs open for review unless a merge is requested.
+- Squash and merge with an empty commit body. End the subject with the PR
+  number, as in `add authenticated remote deployment (#5)`.
+- Delete the merged branch locally and on `origin` if it still points to the
+  merged PR head.
