@@ -21,9 +21,10 @@
   share. Describe the change in the PR and link the relevant issue when one
   exists. Leave the PR open for review unless the user has asked you to merge it.
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
-- Write lowercase, imperative commit subjects without prefixes such as
-  `feat:`. Use at most 50 characters in total, including the space and
-  `(#<number>)` suffix when present.
+- Start every commit subject with an imperative verb in its base form. For
+  example, begin with `add`, `fix`, or `make`. Keep the entire subject
+  lowercase and skip prefixes such as `feat:`. Use at most 50 characters,
+  including the space and `(#<number>)` suffix when present.
 - Describe one main action in each subject. If a PR contains several changes,
   pick its primary change for the squash subject and cover secondary changes
   in the PR description. For example, summarize a pilot specification and

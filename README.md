@@ -114,6 +114,30 @@ Certificate Secrets follow cert-manager's retention settings. Argo owns the
 installation resources. Each application has a `KosmService` that stores its
 desired configuration and the two most recent successful configurations.
 
+## Contributing
+
+### Issues and pull requests
+
+- Make changes on a branch and open a PR. Explain the change and link the
+  relevant issue.
+- Start issue and PR titles with a capital letter.
+- Use short branch names like `basic-prototype`.
+- Start description headings at `###` and nest from there. Omit a lone heading.
+
+### Commits
+
+- Start with an imperative verb like `add`, `fix`, or `make`.
+- Keep the subject lowercase, skip prefixes like `feat:`, and describe one
+  main change.
+- Use at most 50 characters, counting any issue or PR reference at the end
+  (including its preceding space), such as `(#18)`.
+
+### Merging
+
+- Squash and merge with an empty commit body. End the subject with the PR
+  number, as in `add authenticated remote deployment (#5)`.
+- Delete the source branch from `origin` after merging.
+
 ### Quality checks
 
 The Quality Graph declaration in `qg.yaml` defines two nodes: graph validation
