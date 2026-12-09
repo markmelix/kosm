@@ -9,6 +9,11 @@
 - Leave a blank line between all distinct code elements, including declarations, definitions, and logical blocks.
 - Write code and user-facing text in the application in English.
 
+#### Markdown
+
+- In Markdown files, start top-level headings at `###`. Use `####` for
+  subsections and add one `#` for each deeper level, up to `######`.
+
 #### Git and GitHub
 
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
