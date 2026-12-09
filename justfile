@@ -3,3 +3,9 @@ build:
 
 install:
     go install ./cmd/kosm
+
+qg *args:
+    uvx --from quality-graph-cli==0.2.1 --with quality-graph-github==0.2.1 qg {{args}}
+
+lint:
+    go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./...

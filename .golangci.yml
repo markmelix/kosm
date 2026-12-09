@@ -1,0 +1,27 @@
+version: '2'
+run:
+  timeout: 5m
+linters:
+  default: all
+  disable: [wsl, wsl_v5, revive]
+  settings:
+    depguard:
+      rules:
+        main:
+          list-mode: lax
+          allow: [$all]
+    cyclop:
+      max-complexity: 15
+    exhaustruct:
+      allow-empty: true
+    funlen:
+      ignore-comments: true
+    goconst:
+      ignore-tests: true
+formatters:
+  enable: [gofmt, gofumpt, gci, golines]
+  settings:
+    gofumpt:
+      extra-rules: true
+issues:
+  new-from-rev: 983e251e56450c8b88d39c6333a0ae560ac16fb0

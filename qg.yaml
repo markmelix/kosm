@@ -1,0 +1,37 @@
+version: 0
+provider:
+  name: github
+  configuration:
+    default-branch: main
+    runtime:
+      action: alchemmist/quality-graph@7d3770827f241e66be9619a2a6c187690386c3b6
+      publisher-action: alchemmist/quality-graph@7d3770827f241e66be9619a2a6c187690386c3b6
+profiles:
+  default:
+    runner: ubuntu-latest
+    setup:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+  graph:
+    extends: default
+    setup:
+      - uses: astral-sh/setup-uv@v10.4.0
+  go:
+    extends: default
+    setup:
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.x'
+nodes:
+  graph-entry:
+    title: Validate quality graph
+    profile: graph
+    run: just qg validate
+  lint:
+    title: Go lint
+    profile: go
+    needs: [graph-entry]
+    run: just lint

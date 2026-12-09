@@ -113,3 +113,12 @@ owned runtime resources. Image tags remain subject to Harbor retention.
 Certificate Secrets follow cert-manager's retention settings. Argo owns the
 installation resources. Each application has a `KosmService` that stores its
 desired configuration and the two most recent successful configurations.
+
+### Quality checks
+
+The Quality Graph declaration in `qg.yaml` defines two nodes: graph validation
+followed by Go lint. With `just` and `uv` installed, run `just qg generate`
+after editing the graph and commit the generated files. Use `just qg validate`
+to check for drift. Run `just lint` with Go 1.25 or newer to reproduce the CI
+lint check. The pinned golangci-lint configuration checks new findings against
+a fixed pre-rollout commit so existing debt does not block unrelated changes.
