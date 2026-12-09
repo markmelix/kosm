@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "6c5bd7054d1b95ee71f64e96a8775d6af5adb8373e9e76e475f4d447d37095ff",
+  "graphDigest": "d638e12ec95808c80aca22e2f668f9c7bf70032f99a28196863c55a8182b42ec",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -106,7 +106,7 @@
         {
           "uses": "actions/setup-go@v7",
           "with": {
-            "go-version": "1.25.x"
+            "go-version": "1.26.10"
           }
         }
       ]

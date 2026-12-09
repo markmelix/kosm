@@ -39,7 +39,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 6c5bd7054d1b95ee71f64e96a8775d6af5adb8373e9e76e475f4d447d37095ff
+          graph-digest: d638e12ec95808c80aca22e2f668f9c7bf70032f99a28196863c55a8182b42ec
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -70,7 +70,7 @@ jobs:
       - uses: extractions/setup-just@v3
       - uses: actions/setup-go@v7
         with:
-          go-version: 1.25.x
+          go-version: 1.26.10
       - run: just lint
         name: Run Go lint
         id: quality-command
@@ -86,7 +86,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 6c5bd7054d1b95ee71f64e96a8775d6af5adb8373e9e76e475f4d447d37095ff
+          graph-digest: d638e12ec95808c80aca22e2f668f9c7bf70032f99a28196863c55a8182b42ec
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
