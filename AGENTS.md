@@ -1,4 +1,4 @@
-### Coding Guidelines
+## Coding Guidelines
 
 - Do not add comments to code. Preserve existing comments.
 - Prioritize readability. Use simple, direct constructs and avoid unnecessary complexity.
@@ -9,13 +9,17 @@
 - Leave a blank line between all distinct code elements, including declarations, definitions, and logical blocks.
 - Write code and user-facing text in the application in English.
 
-#### Markdown
+### Markdown
 
-- In Markdown files, start top-level headings at `###`. Use `####` for
+- In Markdown files, start top-level headings at `##`. Use `###` for
   subsections and add one `#` for each deeper level, up to `######`.
 
-#### Git and GitHub
+### Git and GitHub
 
+- Make every repository change through a pull request. Create a branch before
+  editing, then push it and open a PR as soon as the changes are ready to
+  share. Describe the change in the PR and link the relevant issue when one
+  exists. Leave the PR open for review unless the user has asked you to merge it.
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
 - Write lowercase, imperative commit subjects without prefixes such as
   `feat:`. Use at most 50 characters in total, including the space and
@@ -41,7 +45,7 @@
   has new commits, keep it and report the divergence.
 - Ask before force-pushing.
 
-#### Updating agent instructions
+### Updating agent instructions
 
 - Write each rule in `AGENTS.md` so an agent reading it for the first time can
   apply it without prior conversations. Name the scope, the action to take,

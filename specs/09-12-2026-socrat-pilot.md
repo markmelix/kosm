@@ -1,4 +1,4 @@
-### Kosm PaaS: authenticated deployment and Socrat pilot specification
+## Kosm PaaS: authenticated deployment and Socrat pilot specification
 
 - **Status:** implemented in Kosm and staged for Socrat review. The live pilot is pending.
 - **Date:** 9 December 2026
@@ -14,7 +14,7 @@ has since made an explicit decision.
 
 ---
 
-#### 1. Objective
+### 1. Objective
 
 A developer with an approved Authentik account and the Kosm CLI can deploy a
 stateless Dockerfile-based HTTP service from a local checkout:
@@ -35,7 +35,7 @@ a non-root BusyBox container.
 
 ---
 
-#### 2. Application declaration and naming
+### 2. Application declaration and naming
 
 The initial spec's `kosm.toml` remains the preferred filename when both files
 are present. The CLI accepts `app.toml` as a fallback and the fixture uses it.
@@ -61,7 +61,7 @@ response is used for first-deploy acceptance only.
 
 ---
 
-#### 3. Architecture and ownership
+### 3. Architecture and ownership
 
 ```text
 Developer CLI
@@ -94,7 +94,7 @@ credentials. The controller-only path remains available through
 
 ---
 
-#### 4. CLI and API
+### 4. CLI and API
 
 The CLI provides `login`, `validate`, `deploy`, `status`, `logs`, `open`,
 `rollback`, and `destroy`. `validate` operates locally. The API endpoint
@@ -115,7 +115,7 @@ endpoint before reporting success.
 
 ---
 
-#### 5. Authentik and developer authorization
+### 5. Authentik and developer authorization
 
 The Homelab Authentik chart mounts a blueprint that creates the `kosm`
 application, the public `kosm-cli` client, and the `kosm-developers` group
@@ -136,7 +136,7 @@ members. Per-user tenancy and isolation are future work.
 
 ---
 
-#### 6. Remote build service
+### 6. Remote build service
 
 BuildKit is an independent Argo CD Application named `kosm-buildkit`. k3s
 schedules its single rootless worker on an amd64 node. It uses a bounded
@@ -165,7 +165,7 @@ the worker.
 
 ---
 
-#### 7. Harbor and image identities
+### 7. Harbor and image identities
 
 Harbor is the existing registry at `harbor.socrat.alchemmist.xyz`. The private
 `kosm` project exists and the developer has project administration access.
@@ -191,7 +191,7 @@ the Pod. The controller image itself is pulled via `imagePullSecrets`.
 
 ---
 
-#### 8. Application lifecycle and rollback
+### 8. Application lifecycle and rollback
 
 A namespaced `KosmService` declares desired image digest and HTTP port. The
 controller uses a rolling Deployment, ClusterIP Service, generated hostname,
@@ -215,7 +215,7 @@ change through Git and Argo CD.
 
 ---
 
-#### 9. Platform release workflow
+### 9. Platform release workflow
 
 Kosm's manually triggered **Publish controller** workflow on `main` builds
 and publishes the Linux amd64 controller and API images. It reports both
@@ -242,7 +242,7 @@ and referenced by digest in Homelab.
 
 ---
 
-#### 10. TLS and public ingress
+### 10. TLS and public ingress
 
 The staged production baseline keeps the API at zero replicas and excludes
 its public Ingress. Its activation overlay lives at `deploy/kosm-active`.
@@ -269,7 +269,7 @@ DNS API. This decision and its credential remain outside the staged code.
 
 ---
 
-#### 11. Managed wildcard DNS
+### 11. Managed wildcard DNS
 
 The rejected initial design mapped the wildcard to a static HOME address.
 That would continue returning HOME during a HOME outage. The adopted design
@@ -300,7 +300,7 @@ New application releases then need no DNS changes.
 
 ---
 
-#### 12. Public CoreDNS migration
+### 12. Public CoreDNS migration
 
 Socrat uses internal CoreDNS in k3s to resolve cluster service names. The
 public authority is a separate host service. During the migration, Knot
@@ -328,7 +328,7 @@ Sources: [Socrat public DNS runbook](https://github.com/alchemmist/homelab/blob/
 
 ---
 
-#### 13. Review and implementation state
+### 13. Review and implementation state
 
 | Change | State at this snapshot |
 | --- | --- |
@@ -357,7 +357,7 @@ are separate from live acceptance.
 
 ---
 
-#### 14. Remaining commissioning steps
+### 14. Remaining commissioning steps
 
 1. Obtain renewed Homelab review and merge the staged installation. Confirm the controller, Authentik blueprint, and BuildKit
    reconcile in Socrat.
@@ -387,7 +387,7 @@ a separate infrastructure decision.
 
 ---
 
-#### 15. Decisions and deferred scope
+### 15. Decisions and deferred scope
 
 - Derive the application domain from `service.name`. Keep the manifest minimal.
 - Use Authentik and a platform API for the ordinary user workflow.
