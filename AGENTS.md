@@ -1,4 +1,4 @@
-# Coding Guidelines
+### Coding Guidelines
 
 - Do not add comments to code. Preserve existing comments.
 - Prioritize readability. Use simple, direct constructs and avoid unnecessary complexity.
@@ -9,7 +9,7 @@
 - Leave a blank line between all distinct code elements, including declarations, definitions, and logical blocks.
 - Write code and user-facing text in the application in English.
 
-## Git and GitHub
+#### Git and GitHub
 
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
 - Write lowercase, imperative commit subjects without prefixes such as
@@ -36,7 +36,7 @@
   has new commits, keep it and report the divergence.
 - Ask before force-pushing.
 
-## Updating agent instructions
+#### Updating agent instructions
 
 - Write each rule in `AGENTS.md` so an agent reading it for the first time can
   apply it without prior conversations. Name the scope, the action to take,

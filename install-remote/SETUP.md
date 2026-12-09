@@ -1,4 +1,4 @@
-# Set up authenticated remote deployment on Socrat
+### Set up authenticated remote deployment on Socrat
 
 This overlay includes the existing controller and adds the HTTPS API at
 `kosm.apps.socrat.alchemmist.xyz`. It serves one trusted sandbox. Every member
@@ -10,7 +10,7 @@ and allow build traffic only to the registries and package sources it needs.
 The client and server authenticate each other with TLS. The BuildKit endpoint
 has no public ingress.
 
-## Configure Authentik
+#### Configure Authentik
 
 The Socrat Authentik blueprint creates the public provider `kosm-cli`, the
 application `kosm`, and the admission group `kosm-developers`. Add approved
@@ -21,7 +21,7 @@ existing MFA flow, an RSA signing key, and the strict PKCE callback
 For installations outside Socrat, configure an equivalent application using
 the issuer and client ID specified in the API Deployment.
 
-## Configure the builder
+#### Configure the builder
 
 Provision a dedicated BuildKit v0.27.1 or compatible worker with a server
 certificate whose DNS SAN is `kosm-buildkit`. Generate a separate client
@@ -57,7 +57,7 @@ kubectl -n kosm-test create secret generic kosm-harbor-build \
   --from-file=.dockerconfigjson="$KOSM_BUILD_DOCKER_CONFIG"
 ```
 
-## Publish and roll out
+#### Publish and roll out
 
 Run **Publish controller** on Kosm `main` to publish the controller and API.
 In the Homelab overlay, point the Kosm resource URL at
