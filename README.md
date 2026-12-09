@@ -129,12 +129,11 @@ desired configuration and the two most recent successful configurations.
 - Start with an imperative verb like `add`, `fix`, or `make`.
 - Keep the subject lowercase, skip prefixes like `feat:`, and describe one
   main change.
-- Use at most 50 characters, including the ` (#<number>)` suffix if present.
+- Use at most 50 characters, counting any issue or PR reference at the end
+  (including its preceding space), such as `(#18)`.
 
 ### Merging
 
-- Leave PRs open for review unless a merge is requested.
 - Squash and merge with an empty commit body. End the subject with the PR
   number, as in `add authenticated remote deployment (#5)`.
-- Delete the merged branch locally and on `origin` if it still points to the
-  merged PR head.
+- Delete the source branch from `origin` after merging.
