@@ -29,6 +29,8 @@
   in the PR description. For example, summarize a pilot specification and
   incidental merge rules as `document the socrat pilot (#7)`.
 - Omit the project name when the repository already makes it clear. Mention it when it improves clarity.
+- Capitalize the first letter of every pull request title. For example, use
+  `Add remote deployment`. Commit subjects still start with a lowercase letter.
 - Start top-level headings in pull request and issue descriptions at `###`. Use `####` for subsections and add one `#` for each deeper level. If the description needs only one heading, omit it and write the text directly.
 - Omit routine verification from pull request and issue descriptions. Skip separate verification sections, lists of test, build, and lint commands you ran, and routine pass results. Mention failed or pending checks when they affect review or rollout.
 - When authorized to merge a pull request into `main`, use **Squash and merge**.
