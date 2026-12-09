@@ -29,10 +29,13 @@ robot pull and push access, and use a separate pull-only robot for the cluster.
 Set `HARBOR_USERNAME` and `HARBOR_PASSWORD` in the Kosm repository's Actions
 secrets using the CI robot's full name and secret.
 
-Run **Publish controller** in GitHub Actions on `main`. The workflow pushes a
-Linux amd64 image tagged with the source commit SHA. Copy the digest from the
-run summary into the Homelab installation PR. GitHub Actions only publishes
-the image, and Argo CD rolls it out after the Homelab change merges.
+Set `HOMELAB_DEPLOY_KEY` to the Homelab write deploy key after the first
+installation. **Publish and deploy** runs on pushes to `main` and can also
+be dispatched manually on `main`. It publishes the Linux amd64 controller
+and API images, then records both digests in one Homelab commit. Argo CD
+syncs that commit using the Application's configured overlay. For a first
+installation, dispatch with `deploy` disabled and use the digests from the
+run summary in the installation PR.
 
 #### Open the homelab PR
 

@@ -59,7 +59,8 @@ kubectl -n kosm-test create secret generic kosm-harbor-build \
 
 ### Publish and roll out
 
-Run **Publish controller** on Kosm `main` to publish the controller and API.
+Run **Publish and deploy** on Kosm `main` with `deploy` disabled to publish
+the controller and API for a first installation.
 In the Homelab overlay, point the Kosm resource URL at
 `//install-remote?ref=<source-commit>` and pin both image digests using
 Kustomize's `images` entries. Keep `kosm-harbor-pull` available in

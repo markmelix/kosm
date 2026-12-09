@@ -1,7 +1,18 @@
-name: Publish controller
+name: Publish and deploy
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Record both image digests in Homelab after publishing
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+
+concurrency:
+  group: socrat-release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -10,10 +21,17 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: go test ./...
 
       - uses: docker/setup-buildx-action@v3
 
@@ -53,3 +71,11 @@ jobs:
           IMAGE_DIGEST: ${{ steps.api.outputs.digest }}
         run: |
           printf 'API image: `harbor.socrat.alchemmist.xyz/kosm/api@%s`\n' "${IMAGE_DIGEST}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Deploy to Socrat
+        if: github.event_name == 'push' || inputs.deploy
+        env:
+          HOMELAB_DEPLOY_KEY: ${{ secrets.HOMELAB_DEPLOY_KEY }}
+          CONTROLLER_DIGEST: ${{ steps.image.outputs.digest }}
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+        run: bash .github/scripts/release-to-socrat.sh
