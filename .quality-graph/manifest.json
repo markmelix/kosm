@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "45a408d5bd9af45ff063810ff37cc21458368a1321da525f8302e26addac778e",
+  "graphDigest": "59733f1042aa6ba8b1e206a4bde56ac087c2bdfc2a370c18a90ec1a585a3a2e8",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -62,6 +62,32 @@
         "run": "just lint"
       },
       "title": "Go lint"
+    },
+    {
+      "env": {},
+      "id": "test",
+      "needs": [
+        "graph-entry"
+      ],
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test"
+      },
+      "title": "Go tests"
     }
   ],
   "profiles": {

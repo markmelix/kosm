@@ -35,3 +35,8 @@ nodes:
     profile: go
     needs: [graph-entry]
     run: just lint
+  test:
+    title: Go tests
+    profile: go
+    needs: [graph-entry]
+    run: just test

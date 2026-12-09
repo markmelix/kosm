@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 45a408d5bd9af45ff063810ff37cc21458368a1321da525f8302e26addac778e
+          graph-digest: 59733f1042aa6ba8b1e206a4bde56ac087c2bdfc2a370c18a90ec1a585a3a2e8
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -85,7 +85,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 45a408d5bd9af45ff063810ff37cc21458368a1321da525f8302e26addac778e
+          graph-digest: 59733f1042aa6ba8b1e206a4bde56ac087c2bdfc2a370c18a90ec1a585a3a2e8
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -98,6 +98,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Enforce Go lint result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+    needs:
+      - graph-entry
+  test:
+    name: Go tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.10
+      - run: just test
+        name: Run Go tests
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Go tests result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
+        with:
+          operation: collect
+          node-id: test
+          title: Go tests
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: 59733f1042aa6ba8b1e206a4bde56ac087c2bdfc2a370c18a90ec1a585a3a2e8
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Go tests result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-test-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/test.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Go tests result
         if: always()
         shell: bash
         env:
