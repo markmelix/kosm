@@ -12,7 +12,13 @@
 ## Git and GitHub
 
 - Use short, descriptive branch names without prefixes such as `feat/`. For example, use `basic-prototype`.
-- Write short, lowercase commit subjects without prefixes such as `feat:`. For example, use `make a basic prototype`.
+- Write lowercase, imperative commit subjects without prefixes such as
+  `feat:`. Use at most 50 characters in total, including the space and
+  `(#<number>)` suffix when present.
+- Describe one main action in each subject. If a PR contains several changes,
+  pick its primary change for the squash subject and cover secondary changes
+  in the PR description. For example, summarize a pilot specification and
+  incidental merge rules as `document the socrat pilot (#7)`.
 - Omit the project name when the repository already makes it clear. Mention it when it improves clarity.
 - Start top-level headings in pull request and issue descriptions at `###`. Use `####` for subsections and add one `#` for each deeper level. If the description needs only one heading, omit it and write the text directly.
 - Omit routine verification from pull request and issue descriptions. Skip separate verification sections, lists of test, build, and lint commands you ran, and routine pass results. Mention failed or pending checks when they affect review or rollout.
