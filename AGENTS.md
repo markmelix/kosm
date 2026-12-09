@@ -16,4 +16,19 @@
 - Omit the project name when the repository already makes it clear. Mention it when it improves clarity.
 - Start top-level headings in pull request and issue descriptions at `###`. Use `####` for subsections and add one `#` for each deeper level. If the description needs only one heading, omit it and write the text directly.
 - Omit routine verification from pull request and issue descriptions. Skip separate verification sections, lists of test, build, and lint commands you ran, and routine pass results. Mention failed or pending checks when they affect review or rollout.
+- When authorized to merge a pull request into `main`, use **Squash and merge**.
+  Set the squash commit subject to a short, lowercase imperative that describes
+  the change, followed by the PR number in GitHub's `(#<number>)` format.
+  For example, use `add authenticated remote deployment (#5)`. Follow the
+  existing `main` history for the style.
+- Clear the squash commit body completely. In the GitHub merge dialog, remove
+  any prefilled description. In a CLI or API call, explicitly submit an empty
+  body. Verify that the commit on `main` has the intended subject and an empty body.
 - Ask before force-pushing.
+
+## Updating agent instructions
+
+- Write each rule in `AGENTS.md` so an agent reading it for the first time can
+  apply it without prior conversations. Name the scope, the action to take,
+  and any required format or exception. Include a short example when it
+  clarifies the rule.
