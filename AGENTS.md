@@ -30,6 +30,10 @@
 - Clear the squash commit body completely. In the GitHub merge dialog, remove
   any prefilled description. In a CLI or API call, explicitly submit an empty
   body. Verify that the commit on `main` has the intended subject and an empty body.
+- After confirming a pull request merged into `main`, switch to `main` and
+  delete the merged PR's source branch both locally and on `origin`. Verify
+  the branch still points to the merged PR head before deleting it. If it
+  has new commits, keep it and report the divergence.
 - Ask before force-pushing.
 
 ## Updating agent instructions
