@@ -30,7 +30,7 @@ jobs:
       - name: Collect Validate quality graph result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@7d3770827f241e66be9619a2a6c187690386c3b6
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
         with:
           operation: collect
           node-id: graph-entry
@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: d638e12ec95808c80aca22e2f668f9c7bf70032f99a28196863c55a8182b42ec
+          graph-digest: 45a408d5bd9af45ff063810ff37cc21458368a1321da525f8302e26addac778e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -77,7 +77,7 @@ jobs:
       - name: Collect Go lint result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@7d3770827f241e66be9619a2a6c187690386c3b6
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
         with:
           operation: collect
           node-id: lint
@@ -85,7 +85,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: d638e12ec95808c80aca22e2f668f9c7bf70032f99a28196863c55a8182b42ec
+          graph-digest: 45a408d5bd9af45ff063810ff37cc21458368a1321da525f8302e26addac778e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
