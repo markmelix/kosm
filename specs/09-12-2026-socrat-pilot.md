@@ -279,7 +279,7 @@ extends Socrat's managed public-web mechanism with one optional entry,
 The selector tests two reserved names that share the same routing and TLS path:
 
 - `kosm.apps.socrat.alchemmist.xyz`
-- `kosm-wildcard-entrance-admission-canary-probe.apps.socrat.alchemmist.xyz`
+- `canary.apps.socrat.alchemmist.xyz`
 
 Both must return the expected `204` readiness response on the same entrance
 before it is selected. The selector prefers HOME, then Moscow, then NL.

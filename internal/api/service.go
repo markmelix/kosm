@@ -43,7 +43,7 @@ type Status struct {
 }
 
 func ValidName(name string) bool {
-	return name != "kosm" && name != "api" && name != "controller" && namePattern.MatchString(name)
+	return name != "kosm" && name != "api" && name != "controller" && name != "canary" && namePattern.MatchString(name)
 }
 
 func ValidImage(image, prefix, name string) bool {
