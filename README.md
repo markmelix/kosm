@@ -61,7 +61,7 @@ or `just release-major`. Confirm the proposed tag and commit list. For the
 first release, `just release-minor` creates `v0.1.0`.
 
 After the tag passes Quality Graph, GitHub Actions creates a draft with CLI
-binaries for Linux, macOS, and Windows, a source archive, and `SHA256SUMS`.
+binaries for Linux, macOS, and Windows, plus `SHA256SUMS`.
 Review the draft and publish it when ready. Notes list platform changes
 oldest first and use PR titles where available.
 

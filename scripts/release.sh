@@ -171,9 +171,8 @@ prepare_assets() {
     archive_cli "$version" "${platform%/*}" "${platform#*/}"
   done
 
-  git archive --prefix="kosm-$version/" --format=tar.gz "$commit" \
-    > "dist/kosm-$version-source.tar.gz"
-  (cd dist && sha256sum "kosm-$version-"*.tar.gz "kosm-$version-"*.zip > SHA256SUMS)
+  (cd dist && sha256sum "kosm-$version-"{linux,darwin}-*.tar.gz \
+    "kosm-$version-windows-"*.zip > SHA256SUMS)
 }
 
 archive_cli() {
@@ -211,11 +210,12 @@ publish_draft() {
   else
     python3 scripts/release-notes.py "$version" --generate > dist/notes.md
     url=$(gh release create "$version" --draft --verify-tag \
-      --title "$version" --notes-file dist/notes.md)
+      --title "kosm $version" --notes-file dist/notes.md)
   fi
 
   gh release upload "$version" \
-    "dist/kosm-$version-"*.tar.gz "dist/kosm-$version-"*.zip dist/SHA256SUMS --clobber
+    "dist/kosm-$version-"{linux,darwin}-*.tar.gz \
+    "dist/kosm-$version-windows-"*.zip dist/SHA256SUMS --clobber
   printf 'Review and publish the [draft release](%s).\n' "$url" >> "$GITHUB_STEP_SUMMARY"
 }
 
