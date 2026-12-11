@@ -151,7 +151,8 @@ a fixed pre-rollout commit so existing debt does not block unrelated changes.
 From a clean `main` checkout, run `just release-patch`, `just release-minor`,
 or `just release-major`. The command fetches `origin`, checks that local
 `main` matches `origin/main`, and shows the proposed version and commits.
-Confirm to push the tag. The first release starts from `v0.0.0`.
+Confirm to push the tag. Use `just release-minor` for the first release,
+`v0.1.0`.
 
 The tag runs the Quality Graph against the tagged commit. Once it passes,
 GitHub Actions prepares a draft release with CLI archives for Linux and macOS

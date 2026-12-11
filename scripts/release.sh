@@ -45,6 +45,10 @@ tag_release() {
   fi
 
   previous=$(latest_tag "$target")
+  if [[ -z $previous && $bump != minor ]]; then
+    echo 'Start with just release-minor to create v0.1.0.' >&2
+    return 1
+  fi
   [[ ${previous:-v0.0.0} =~ $version_pattern ]]
   major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
   case $bump in
