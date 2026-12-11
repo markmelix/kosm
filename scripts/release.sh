@@ -192,7 +192,7 @@ archive_cli() {
     executable=kosm.exe
   fi
 
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/$executable" ./cmd/kosm
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/$executable" ./cmd/kosm-cli
 
   if [[ $os == windows ]]; then
     (cd dist && zip -q "$archive.zip" "$executable")

@@ -96,7 +96,7 @@ uses the current kubeconfig context and the Docker build identity from
 `docker login` when `KOSM_LEGACY=1` is set.
 
 ```sh
-go build -o /tmp/kosm ./cmd/kosm
+go build -o /tmp/kosm ./cmd/kosm-cli
 cd ../test-app
 export KOSM_LEGACY=1
 /tmp/kosm validate
