@@ -5,7 +5,7 @@ version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 
 main() {
   if [[ $# != 2 ]]; then
-    echo 'Usage: release.sh {tag|prepare|draft|notes} <increment or tag>' >&2
+    echo 'Usage: release.sh {tag|prepare|draft|changes} <increment or tag>' >&2
     return 1
   fi
 
@@ -25,7 +25,7 @@ main() {
   case $command in
     prepare) prepare_assets "$value" ;;
     draft) publish_draft "$value" ;;
-    notes) release_notes "$value" ;;
+    changes) release_changes "$value" ;;
     *) echo "Unknown release command: $command" >&2; return 1 ;;
   esac
 }
@@ -136,26 +136,21 @@ previous_tag() {
   done <<< "$tags"
 }
 
-release_notes() {
+release_changes() {
   local version=$1
   local commit previous
 
   commit=$(git rev-parse "refs/tags/$version^{commit}")
   previous=$(previous_tag "$commit" "$version")
-  write_notes "$commit" "$previous"
+  git log --reverse --format='%H%x09%s' "${previous:+$previous..}$commit"
 }
 
 write_notes() {
   local commit=$1
   local previous=$2
-  local range=$commit
-
-  if [[ -n $previous ]]; then
-    range="$previous..$commit"
-  fi
 
   printf '### Changes\n\n'
-  git log --format='- %s (%h)' "$range"
+  git log --reverse --format='- %s (%h)' "${previous:+$previous..}$commit"
 }
 
 prepare_assets() {
@@ -170,7 +165,6 @@ prepare_assets() {
   fi
 
   mkdir -p dist
-  release_notes "$version" > dist/notes.md
 
   for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
     archive_cli "$version" "${platform%/*}" "${platform#*/}"
@@ -214,6 +208,7 @@ publish_draft() {
     fi
     url=$(jq -er .url <<< "$release")
   else
+    python3 scripts/release-notes.py "$version" --generate > dist/notes.md
     url=$(gh release create "$version" --draft --verify-tag \
       --title "$version" --notes-file dist/notes.md)
   fi
