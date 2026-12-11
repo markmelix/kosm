@@ -12,3 +12,12 @@ lint:
 
 test:
     go test ./...
+
+release-patch:
+    bash scripts/release.sh tag patch
+
+release-minor:
+    bash scripts/release.sh tag minor
+
+release-major:
+    bash scripts/release.sh tag major

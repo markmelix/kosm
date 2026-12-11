@@ -10,22 +10,22 @@ profiles:
   default:
     runner: ubuntu-latest
     setup:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: 'false'
           fetch-depth: '0'
-      - uses: extractions/setup-just@v3
+      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
   graph:
     extends: default
     setup:
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
   go:
     extends: default
     setup:
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.26.10'
-nodes:
+operations:
   graph-entry:
     title: Validate quality graph
     profile: graph
@@ -33,10 +33,61 @@ nodes:
   lint:
     title: Go lint
     profile: go
-    needs: [graph-entry]
     run: just lint
   test:
     title: Go tests
     profile: go
-    needs: [graph-entry]
     run: just test
+
+  draft:
+    title: Draft GitHub release
+    profile: go
+    permissions: {contents: write}
+    steps:
+      - name: Build CLI and source archives
+        run: bash scripts/release.sh prepare "$GITHUB_REF_NAME"
+      - name: Create or refresh the draft
+        run: bash scripts/release.sh draft "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  release-notes:
+    title: Summarize release notes
+    permissions: {contents: write}
+    steps:
+      - name: Summarize the draft when LiteLLM is configured
+        run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" || echo "Keeping the original commit list."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LITELLM_BASE_URL: ${{ vars.LITELLM_BASE_URL }}
+          LITELLM_MODEL: ${{ vars.LITELLM_MODEL }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+flows:
+  review:
+    trigger: pull-request
+    presentation: github-pr
+    nodes:
+      graph-entry: {}
+      lint: {needs: [graph-entry]}
+      test: {needs: [graph-entry]}
+  main:
+    trigger:
+      push:
+        branches: [main]
+    dependencies: graph
+    nodes:
+      graph-entry: {}
+      lint: {needs: [graph-entry]}
+      test: {needs: [graph-entry]}
+  release:
+    trigger:
+      push:
+        tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    presentation: release
+    execution: github-actions
+    concurrency: release
+    nodes:
+      graph-entry: {}
+      lint: {needs: [graph-entry]}
+      test: {needs: [graph-entry]}
+      draft: {needs: [lint, test]}
+      release-notes: {needs: [draft]}

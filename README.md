@@ -145,3 +145,23 @@ and Go tests independently. Run `just test` to test all Go packages locally. Wit
 after editing the graph and commit the generated files. Use `just qg validate`
 to check for drift. Run `just lint` to reproduce the CI lint check with the pinned Go toolchain. The pinned golangci-lint configuration checks new findings against
 a fixed pre-rollout commit so existing debt does not block unrelated changes.
+
+## Releasing the CLI
+
+From a clean `main` checkout, run `just release-patch`, `just release-minor`,
+or `just release-major`. The command fetches `origin`, checks that local
+`main` matches `origin/main`, and shows the proposed version and commits.
+Confirm to push the tag. The first release starts from `v0.0.0`.
+
+The tag runs the Quality Graph against the tagged commit. Once it passes,
+GitHub Actions prepares a draft release with CLI archives for Linux and macOS
+(amd64 and arm64), Windows (amd64), a source archive, and `SHA256SUMS`. Open the
+draft from the workflow summary, review the assets and notes, then publish it.
+
+The draft starts with the commit list. To enable grouped release notes, set
+the Actions variables `LITELLM_BASE_URL` (the HTTPS API base URL) and
+`LITELLM_MODEL`, and the Actions secret `LITELLM_API_KEY`. The draft keeps the
+commit list if LiteLLM is unavailable. You can edit and publish it manually.
+
+Pushes to `main` still deploy the API and controller to Socrat. Publishing a CLI
+release is independent of that deployment.

@@ -6,17 +6,177 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "59733f1042aa6ba8b1e206a4bde56ac087c2bdfc2a370c18a90ec1a585a3a2e8",
+  "flows": {
+    "main": {
+      "branches": [
+        "main"
+      ],
+      "concurrency": null,
+      "dependencies": "graph",
+      "execution": "github-actions",
+      "inputs": {},
+      "nodes": [
+        {
+          "checkpoint": {},
+          "id": "graph-entry",
+          "needs": [],
+          "operation": "graph-entry"
+        },
+        {
+          "checkpoint": {},
+          "id": "lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "lint"
+        },
+        {
+          "checkpoint": {},
+          "id": "test",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "test"
+        }
+      ],
+      "presentation": "none",
+      "trigger": "push"
+    },
+    "release": {
+      "branches": [],
+      "concurrency": "release",
+      "dependencies": "graph",
+      "execution": "github-actions",
+      "inputs": {},
+      "nodes": [
+        {
+          "checkpoint": {},
+          "id": "graph-entry",
+          "needs": [],
+          "operation": "graph-entry"
+        },
+        {
+          "checkpoint": {},
+          "id": "lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "lint"
+        },
+        {
+          "checkpoint": {},
+          "id": "test",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "test"
+        },
+        {
+          "checkpoint": {},
+          "id": "draft",
+          "needs": [
+            "lint",
+            "test"
+          ],
+          "operation": "draft"
+        },
+        {
+          "checkpoint": {},
+          "id": "release-notes",
+          "needs": [
+            "draft"
+          ],
+          "operation": "release-notes"
+        }
+      ],
+      "presentation": "release",
+      "tags": [
+        "v[0-9]+.[0-9]+.[0-9]+"
+      ],
+      "trigger": "push"
+    },
+    "review": {
+      "branches": [],
+      "concurrency": null,
+      "dependencies": "graph",
+      "execution": "github-actions",
+      "inputs": {},
+      "nodes": [
+        {
+          "checkpoint": {},
+          "id": "graph-entry",
+          "needs": [],
+          "operation": "graph-entry"
+        },
+        {
+          "checkpoint": {},
+          "id": "lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "lint"
+        },
+        {
+          "checkpoint": {},
+          "id": "test",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "test"
+        }
+      ],
+      "presentation": "github-pr",
+      "trigger": "pull-request"
+    }
+  },
+  "graphDigest": "02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398",
   "graphVersion": 0,
   "labels": {
     "enabled": false
   },
-  "manifestVersion": 0,
-  "nodes": [
-    {
+  "manifestVersion": 1,
+  "operations": {
+    "draft": {
+      "diffOnly": false,
+      "env": {},
+      "id": "draft",
+      "permissions": {
+        "contents": "write"
+      },
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "steps": [
+        {
+          "name": "Build CLI and source archives",
+          "run": "bash scripts/release.sh prepare \"$GITHUB_REF_NAME\""
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "name": "Create or refresh the draft",
+          "run": "bash scripts/release.sh draft \"$GITHUB_REF_NAME\""
+        }
+      ],
+      "title": "Draft GitHub release"
+    },
+    "graph-entry": {
+      "diffOnly": false,
       "env": {},
       "id": "graph-entry",
-      "needs": [],
       "policy": {
         "approvals": {
           "files": false,
@@ -37,12 +197,10 @@
       },
       "title": "Validate quality graph"
     },
-    {
+    "lint": {
+      "diffOnly": false,
       "env": {},
       "id": "lint",
-      "needs": [
-        "graph-entry"
-      ],
       "policy": {
         "approvals": {
           "files": false,
@@ -63,12 +221,46 @@
       },
       "title": "Go lint"
     },
-    {
+    "release-notes": {
+      "diffOnly": false,
+      "env": {},
+      "id": "release-notes",
+      "permissions": {
+        "contents": "write"
+      },
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "default",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "steps": [
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "LITELLM_API_KEY": "${{ secrets.LITELLM_API_KEY }}",
+            "LITELLM_BASE_URL": "${{ vars.LITELLM_BASE_URL }}",
+            "LITELLM_MODEL": "${{ vars.LITELLM_MODEL }}"
+          },
+          "name": "Summarize the draft when LiteLLM is configured",
+          "run": "python3 scripts/release-notes.py \"$GITHUB_REF_NAME\" || echo \"Keeping the original commit list.\""
+        }
+      ],
+      "title": "Summarize release notes"
+    },
+    "test": {
+      "diffOnly": false,
       "env": {},
       "id": "test",
-      "needs": [
-        "graph-entry"
-      ],
       "policy": {
         "approvals": {
           "files": false,
@@ -89,7 +281,7 @@
       },
       "title": "Go tests"
     }
-  ],
+  },
   "profiles": {
     "default": {
       "env": {},
@@ -100,14 +292,14 @@
       "services": {},
       "setup": [
         {
-          "uses": "actions/checkout@v7",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "fetch-depth": "0",
             "persist-credentials": "false"
           }
         },
         {
-          "uses": "extractions/setup-just@v3"
+          "uses": "extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b"
         }
       ]
     },
@@ -120,17 +312,17 @@
       "services": {},
       "setup": [
         {
-          "uses": "actions/checkout@v7",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "fetch-depth": "0",
             "persist-credentials": "false"
           }
         },
         {
-          "uses": "extractions/setup-just@v3"
+          "uses": "extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b"
         },
         {
-          "uses": "actions/setup-go@v7",
+          "uses": "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
           "with": {
             "go-version": "1.26.10"
           }
@@ -146,17 +338,17 @@
       "services": {},
       "setup": [
         {
-          "uses": "actions/checkout@v7",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "fetch-depth": "0",
             "persist-credentials": "false"
           }
         },
         {
-          "uses": "extractions/setup-just@v3"
+          "uses": "extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b"
         },
         {
-          "uses": "astral-sh/setup-uv@v10.4.0"
+          "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d"
         }
       ]
     }
