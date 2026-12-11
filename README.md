@@ -1,190 +1,93 @@
 ## Kosm
 
-Kosm is a prototype PaaS for deploying stateless HTTP services on Socrat. Run
-`kosm deploy` from an application repository with a Dockerfile and `app.toml` or
-`kosm.toml`. Kosm pushes the image to Harbor and provisions an HTTPS endpoint.
+Deploy stateless HTTP apps from a Dockerfile. Kosm builds the image remotely
+and gives your app an HTTPS URL. You need access to a Kosm instance and the CLI.
 
-See the [initial specification](specs/22-11-2026-initial.md) for the architecture.
+## Quick start
 
 ### Install the CLI
 
-With Go 1.24 or newer and [just](https://github.com/casey/just) installed, run `just install` from the root of
-this repository. Add `GOBIN` (by default `$(go env GOPATH)/bin`) to your
-`PATH`, then run `kosm --help`.
+Clone this repo and run `just install` from its root with Go 1.24+ and
+[just](https://github.com/casey/just) installed. Add `GOBIN` (usually
+`$(go env GOPATH)/bin`) to your `PATH`.
 
-### Deploy through the API
+### Deploy an app
 
-With the [remote deployment overlay](install-remote/SETUP.md) installed, use
-`kosm login` once per session and run `kosm deploy` in your app repository.
-The API uses Authentik and builds the image remotely. Set `KOSM_API_URL` to use
-another HTTPS API endpoint.
+In your app directory, add a `kosm.toml` next to your `Dockerfile`:
 
-### Install the sandbox on Socrat
+```toml
+version = 1
 
-The installation uses one trusted sandbox namespace, `kosm-test`. Anyone with
-the developer role can deploy code and read application logs across that
-namespace. Assign the role only to operators who already trust each other's
-workloads. The default runtime accepts Linux amd64 images from the dedicated
-Harbor project. Application containers must use a non-root user and return an
-HTTP success response at `/` on the declared port.
-
-#### Publish the controller
-
-Use the private `kosm` project at `harbor.socrat.alchemmist.xyz`. Give the CI
-robot pull and push access, and use a separate pull-only robot for the cluster.
-Set `HARBOR_USERNAME` and `HARBOR_PASSWORD` in the Kosm repository's Actions
-secrets using the CI robot's full name and secret.
-
-Set `HOMELAB_DEPLOY_KEY` to the Homelab write deploy key after the first
-installation. **Publish and deploy** runs on pushes to `main` and can also
-be dispatched manually on `main`. It publishes the Linux amd64 controller
-and API images, then records both digests in one Homelab commit. Argo CD
-syncs that commit using the Application's configured overlay. For a first
-installation, dispatch with `deploy` disabled and use the digests from the
-run summary in the installation PR.
-
-#### Open the homelab PR
-
-Add `deploy/argocd/apps/kosm.yaml`. Replace the revision and digest
-placeholders with the values from the previous step.
-
-```yaml
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: kosm
-  namespace: argocd
-spec:
-  project: default
-  source:
-    repoURL: https://github.com/markmelix/kosm.git
-    targetRevision: KOSM_COMMIT_SHA
-    path: install
-    kustomize:
-      images:
-        - harbor.socrat.alchemmist.xyz/kosm/controller=harbor.socrat.alchemmist.xyz/kosm/controller@sha256:CONTROLLER_DIGEST
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: kosm-test
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
+[service]
+name = "hello"
+port = 8080
 ```
 
-Public service hostnames must be admitted through Socrat's managed public-web
-mechanism. The controller sandbox can be installed before public DNS admission.
+The service name becomes part of the HTTPS URL. Your container should run as
+a non-root user, listen on the declared port on all interfaces, and return a
+successful HTTP response at `/`. Here is a minimal `Dockerfile`:
 
-After Argo creates the namespace, create the pull secret from a dedicated
-Docker config containing only the pull robot credentials. Bind the developer
-role to an existing Kubernetes identity. Run these once as the cluster operator.
+```dockerfile
+FROM busybox:1.37.0
+RUN mkdir /www && chmod 0755 /www && \
+    printf 'Hello world' > /www/index.html && chmod 0644 /www/index.html
+USER 65532:65532
+EXPOSE 8080
+CMD ["httpd", "-f", "-p", "8080", "-h", "/www"]
+```
+
+Run these commands from the app directory:
 
 ```sh
-kubectl -n kosm-test create secret generic kosm-harbor-pull \
-  --type=kubernetes.io/dockerconfigjson \
-  --from-file=.dockerconfigjson="$KOSM_PULL_DOCKER_CONFIG"
-kubectl -n kosm-test create rolebinding kosm-developers \
-  --role=kosm-developer --user="$KOSM_KUBE_USER"
-kubectl -n kosm-test rollout status deployment/kosm-controller --timeout=180s
-dig +short hello.apps.socrat.alchemmist.xyz
+kosm validate
+kosm login
+kosm deploy
+kosm open
 ```
 
-#### Ship the test application
-
-Build the CLI from Kosm and run it from the test-app repository root. The CLI
-uses the current kubeconfig context and the Docker build identity from
-`docker login` when `KOSM_LEGACY=1` is set.
-
-```sh
-go build -o /tmp/kosm ./cmd/kosm-cli
-cd ../test-app
-export KOSM_LEGACY=1
-/tmp/kosm validate
-/tmp/kosm deploy
-curl -fsS https://hello.apps.socrat.alchemmist.xyz/
-/tmp/kosm status
-/tmp/kosm logs
-```
-
-The expected response body is exactly `Hello world`. Rebuild after changing the
-application to exercise a rolling update. Use `kosm rollback` to restore the
-last successful configuration and `kosm destroy` to remove the service and its
-owned runtime resources. Image tags remain subject to Harbor retention.
-Certificate Secrets follow cert-manager's retention settings. Argo owns the
-installation resources. Each application has a `KosmService` that stores its
-desired configuration and the two most recent successful configurations.
+`kosm login` prints a browser sign-in link. The CLI defaults to the Socrat
+instance. Set `KOSM_API_URL` before login to use a different HTTPS endpoint.
+Use `kosm status` to check a rollout, `kosm logs` to follow logs, and
+`kosm rollback` to restore the previous successful deployment.
 
 ## Contributing
 
-### Issues and pull requests
+- Use a short branch name such as `add-logs` and open a PR. Explain the
+  change and link the relevant issue.
+- Start issue and PR titles with a capital letter. Start description headings
+  at `###` and omit a lone heading.
+- Start commit subjects with an imperative verb such as `add` or `fix`.
+  Use lowercase, skip prefixes, describe one change, and stay within
+  50 characters including any issue or PR suffix.
+- Squash and merge with an empty body and a PR suffix, as in
+  `add deployment logs (#42)`. Delete the source branch from `origin`.
 
-- Make changes on a branch and open a PR. Explain the change and link the
-  relevant issue.
-- Start issue and PR titles with a capital letter.
-- Use short branch names like `basic-prototype`.
-- Start description headings at `###` and nest from there. Omit a lone heading.
-
-### Commits
-
-- Start with an imperative verb like `add`, `fix`, or `make`.
-- Keep the subject lowercase, skip prefixes like `feat:`, and describe one
-  main change.
-- Use at most 50 characters, counting any issue or PR reference at the end
-  (including its preceding space), such as `(#18)`.
-
-### Merging
-
-- Squash and merge with an empty commit body. End the subject with the PR
-  number, as in `add authenticated remote deployment (#5)`.
-- Delete the source branch from `origin` after merging.
-
-### Quality checks
-
-The Quality Graph declaration in `qg.yaml` runs graph validation first, then Go lint
-and Go tests independently. Run `just test` to test all Go packages locally. With `just` and `uv` installed, run `just qg generate`
-after editing the graph and commit the generated files. Use `just qg validate`
-to check for drift. Run `just lint` to reproduce the CI lint check with the pinned Go toolchain. The pinned golangci-lint configuration checks new findings against
-a fixed pre-rollout commit so existing debt does not block unrelated changes.
+Run `just test` and `just lint` locally. If you edit `qg.yaml`, regenerate
+the CI files with `just qg generate` and check them with `just qg validate`.
 
 ## Versioning
 
 | Component | Version |
 | --- | --- |
-| CLI | [Semantic Versioning](https://semver.org/) tags such as `v0.1.0` identify public CLI releases. |
-| API implementation and controller | Socrat builds from `main`. The source commit and image digests identify the deployed build. |
-| HTTP API | The URL prefix (currently `/v1`) versions the CLI–server protocol. Compatible changes stay in that version. Breaking changes require a new API version and a transition for existing clients. |
-| Application manifest | The `version` field (currently `1`) versions the `kosm.toml` or `app.toml` schema. Change it for incompatible format changes. |
-
-The server should keep serving released CLI versions that use a supported API
-version. If a feature needs a newer server, the CLI should report that
-requirement clearly. The server and controller currently have no separate
-SemVer release series.
+| CLI | Public releases use [SemVer](https://semver.org/) tags such as `v0.1.0`. |
+| API implementation and controller | Builds from `main` are identified by their source commit and image digests. |
+| HTTP API | The URL prefix, currently `/v1`, identifies the CLI–server protocol. Breaking changes require a new protocol version. |
+| App manifest | The `version` field, currently `1`, identifies the format of `kosm.toml` or `app.toml`. |
 
 ## Releasing the CLI
 
-From a clean `main` checkout, run `just release-patch`, `just release-minor`,
-or `just release-major`. The command fetches `origin`, checks that local
-`main` matches `origin/main`, and shows the proposed version and commits.
-Confirm to push the tag. Use `just release-minor` for the first release,
-`v0.1.0`.
+On a clean, up-to-date `main`, run `just release-patch`, `just release-minor`,
+or `just release-major`. Confirm the proposed tag and commit list. For the
+first release, `just release-minor` creates `v0.1.0`.
 
-The tag runs the Quality Graph against the tagged commit. Once it passes,
-GitHub Actions prepares a draft release with CLI archives for Linux and macOS
-(amd64 and arm64), Windows (amd64), a source archive, and `SHA256SUMS`. Open the
-draft from the workflow summary, review the assets and notes, then publish it.
+After the tag passes Quality Graph, GitHub Actions creates a draft with CLI
+binaries for Linux, macOS, and Windows, a source archive, and `SHA256SUMS`.
+Review the draft and publish it when ready. Notes list platform changes
+oldest first and use PR titles where available.
 
-The draft lists platform features, fixes, and changes from oldest to newest.
-Each entry uses the PR title when available and falls back to the commit
-subject. Maintenance-only changes such as CI, QA, docs, and tests are omitted.
-
-Optionally set the Actions variables `LITELLM_BASE_URL` (the HTTPS API base URL)
-and `LITELLM_MODEL`, and the Actions secret `LITELLM_API_KEY` to filter out
-remaining non-user-facing entries. You can edit the generated notes before
-publication.
-
-Pushes to `main` still deploy the API and controller to Socrat. Publishing a CLI
-release is independent of that deployment.
+Optional Actions variables `LITELLM_BASE_URL` and `LITELLM_MODEL`, together
+with the `LITELLM_API_KEY` secret, refine the release notes.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE).
