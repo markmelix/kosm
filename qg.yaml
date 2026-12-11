@@ -89,8 +89,8 @@ operations:
         run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" || echo "Keeping the original commit list."
         env:
           GH_TOKEN: ${{ github.token }}
-          LITELLM_BASE_URL: ${{ vars.LITELLM_BASE_URL }}
-          LITELLM_MODEL: ${{ vars.LITELLM_MODEL }}
+          LITELLM_BASE_URL: ${{ secrets.LITELLM_BASE_URL }}
+          LITELLM_MODEL: ${{ secrets.LITELLM_MODEL }}
           LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
 flows:
   review:

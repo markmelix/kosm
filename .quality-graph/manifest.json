@@ -129,7 +129,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3",
+  "graphDigest": "4744860457ef5e8526723b07c2c4b5a5b9fee520bb20f6b5fd5abc5c385c299f",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -296,8 +296,8 @@
           "env": {
             "GH_TOKEN": "${{ github.token }}",
             "LITELLM_API_KEY": "${{ secrets.LITELLM_API_KEY }}",
-            "LITELLM_BASE_URL": "${{ vars.LITELLM_BASE_URL }}",
-            "LITELLM_MODEL": "${{ vars.LITELLM_MODEL }}"
+            "LITELLM_BASE_URL": "${{ secrets.LITELLM_BASE_URL }}",
+            "LITELLM_MODEL": "${{ secrets.LITELLM_MODEL }}"
           },
           "name": "Summarize the draft when LiteLLM is configured",
           "run": "python3 scripts/release-notes.py \"$GITHUB_REF_NAME\" || echo \"Keeping the original commit list.\""
