@@ -14,6 +14,11 @@
 - In Markdown files, start top-level headings at `##`. Use `###` for
   subsections and add one `#` for each deeper level, up to `######`.
 
+### Ignore files
+
+- Keep ignore files such as `.gitignore`, `.dockerignore`, and `.prettierignore`
+  free of blank lines.
+
 ### Git and GitHub
 
 - Make every repository change through a pull request. Create a branch before

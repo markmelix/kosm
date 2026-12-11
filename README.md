@@ -146,6 +146,20 @@ after editing the graph and commit the generated files. Use `just qg validate`
 to check for drift. Run `just lint` to reproduce the CI lint check with the pinned Go toolchain. The pinned golangci-lint configuration checks new findings against
 a fixed pre-rollout commit so existing debt does not block unrelated changes.
 
+## Versioning
+
+| Component | Version |
+| --- | --- |
+| CLI | [Semantic Versioning](https://semver.org/) tags such as `v0.1.0` identify public CLI releases. |
+| API implementation and controller | Socrat builds from `main`. The source commit and image digests identify the deployed build. |
+| HTTP API | The URL prefix (currently `/v1`) versions the CLI–server protocol. Compatible changes stay in that version. Breaking changes require a new API version and a transition for existing clients. |
+| Application manifest | The `version` field (currently `1`) versions the `kosm.toml` or `app.toml` schema. Change it for incompatible format changes. |
+
+The server should keep serving released CLI versions that use a supported API
+version. If a feature needs a newer server, the CLI should report that
+requirement clearly. The server and controller currently have no separate
+SemVer release series.
+
 ## Releasing the CLI
 
 From a clean `main` checkout, run `just release-patch`, `just release-minor`,
