@@ -10,17 +10,35 @@ profiles:
   default:
     runner: ubuntu-latest
     setup:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+  graph:
+    extends: default
+    setup:
+      - uses: astral-sh/setup-uv@v10.4.0
+  go:
+    extends: default
+    setup:
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.10'
+  release-default:
+    runner: ubuntu-latest
+    setup:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: 'false'
           fetch-depth: '0'
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
-  graph:
-    extends: default
+  release-graph:
+    extends: release-default
     setup:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-  go:
-    extends: default
+  release-go:
+    extends: release-default
     setup:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
@@ -29,19 +47,31 @@ operations:
   graph-entry:
     title: Validate quality graph
     profile: graph
-    run: just qg validate
+    run: &graph-entry-command just qg validate
   lint:
     title: Go lint
     profile: go
-    run: just lint
+    run: &lint-command just lint
   test:
     title: Go tests
     profile: go
-    run: just test
+    run: &test-command just test
 
+  release-graph-entry:
+    title: Validate quality graph
+    profile: release-graph
+    run: *graph-entry-command
+  release-lint:
+    title: Go lint
+    profile: release-go
+    run: *lint-command
+  release-test:
+    title: Go tests
+    profile: release-go
+    run: *test-command
   draft:
     title: Draft GitHub release
-    profile: go
+    profile: release-go
     permissions: {contents: write}
     steps:
       - name: Build CLI and source archives
@@ -52,6 +82,7 @@ operations:
           GH_TOKEN: ${{ github.token }}
   release-notes:
     title: Summarize release notes
+    profile: release-default
     permissions: {contents: write}
     steps:
       - name: Summarize the draft when LiteLLM is configured
@@ -86,8 +117,8 @@ flows:
     execution: github-actions
     concurrency: release
     nodes:
-      graph-entry: {}
-      lint: {needs: [graph-entry]}
-      test: {needs: [graph-entry]}
+      graph-entry: {operation: release-graph-entry}
+      lint: {operation: release-lint, needs: [graph-entry]}
+      test: {operation: release-test, needs: [graph-entry]}
       draft: {needs: [lint, test]}
       release-notes: {needs: [draft]}

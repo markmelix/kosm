@@ -53,7 +53,7 @@
           "checkpoint": {},
           "id": "graph-entry",
           "needs": [],
-          "operation": "graph-entry"
+          "operation": "release-graph-entry"
         },
         {
           "checkpoint": {},
@@ -61,7 +61,7 @@
           "needs": [
             "graph-entry"
           ],
-          "operation": "lint"
+          "operation": "release-lint"
         },
         {
           "checkpoint": {},
@@ -69,7 +69,7 @@
           "needs": [
             "graph-entry"
           ],
-          "operation": "test"
+          "operation": "release-test"
         },
         {
           "checkpoint": {},
@@ -129,7 +129,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398",
+  "graphDigest": "5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -154,7 +154,7 @@
           "error"
         ]
       },
-      "profile": "go",
+      "profile": "release-go",
       "result": {
         "adapter": "exit-code"
       },
@@ -221,6 +221,54 @@
       },
       "title": "Go lint"
     },
+    "release-graph-entry": {
+      "diffOnly": false,
+      "env": {},
+      "id": "release-graph-entry",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "release-graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just qg validate"
+      },
+      "title": "Validate quality graph"
+    },
+    "release-lint": {
+      "diffOnly": false,
+      "env": {},
+      "id": "release-lint",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "release-go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint"
+      },
+      "title": "Go lint"
+    },
     "release-notes": {
       "diffOnly": false,
       "env": {},
@@ -239,7 +287,7 @@
           "error"
         ]
       },
-      "profile": "default",
+      "profile": "release-default",
       "result": {
         "adapter": "exit-code"
       },
@@ -256,6 +304,30 @@
         }
       ],
       "title": "Summarize release notes"
+    },
+    "release-test": {
+      "diffOnly": false,
+      "env": {},
+      "id": "release-test",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "release-go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test"
+      },
+      "title": "Go tests"
     },
     "test": {
       "diffOnly": false,
@@ -292,6 +364,75 @@
       "services": {},
       "setup": [
         {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        }
+      ]
+    },
+    "go": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "actions/setup-go@v7",
+          "with": {
+            "go-version": "1.26.10"
+          }
+        }
+      ]
+    },
+    "graph": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "astral-sh/setup-uv@v10.4.0"
+        }
+      ]
+    },
+    "release-default": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "fetch-depth": "0",
@@ -303,7 +444,7 @@
         }
       ]
     },
-    "go": {
+    "release-go": {
       "env": {},
       "permissions": {
         "contents": "read"
@@ -329,7 +470,7 @@
         }
       ]
     },
-    "graph": {
+    "release-graph": {
       "env": {},
       "permissions": {
         "contents": "read"

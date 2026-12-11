@@ -17,12 +17,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: 'false'
           fetch-depth: '0'
-      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: extractions/setup-just@v3
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: just qg validate
         name: Run Validate quality graph
         id: quality-command
@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,19 +64,19 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
   lint:
     name: Go lint
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: 'false'
           fetch-depth: '0'
-      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      - uses: extractions/setup-just@v3
+      - uses: actions/setup-go@v7
         with:
           go-version: 1.26.10
       - run: just lint
@@ -94,7 +94,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,19 +122,19 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
   test:
     name: Go tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: 'false'
           fetch-depth: '0'
-      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      - uses: extractions/setup-just@v3
+      - uses: actions/setup-go@v7
         with:
           go-version: 1.26.10
       - run: just test
@@ -152,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,4 +180,4 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 02ca5be54dae7b22772f3a2fe412a081a7e795f9355eb9ba7da93bc6fb9c0398
+      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
