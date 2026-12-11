@@ -173,15 +173,14 @@ GitHub Actions prepares a draft release with CLI archives for Linux and macOS
 (amd64 and arm64), Windows (amd64), a source archive, and `SHA256SUMS`. Open the
 draft from the workflow summary, review the assets and notes, then publish it.
 
-The draft groups changes under **Platform** and **Chores**. Each entry uses
-the PR title when available and falls back to the commit subject. Entries
-follow commit order from oldest to newest, and the first change in each group
-determines the order of the sections.
+The draft lists platform features, fixes, and changes from oldest to newest.
+Each entry uses the PR title when available and falls back to the commit
+subject. Maintenance-only changes such as CI, QA, docs, and tests are omitted.
 
 Optionally set the Actions variables `LITELLM_BASE_URL` (the HTTPS API base URL)
-and `LITELLM_MODEL`, and the Actions secret `LITELLM_API_KEY` to refine which
-group each change belongs to. The generated notes are available immediately
-and can be edited before publication.
+and `LITELLM_MODEL`, and the Actions secret `LITELLM_API_KEY` to filter out
+remaining non-user-facing entries. You can edit the generated notes before
+publication.
 
 Pushes to `main` still deploy the API and controller to Socrat. Publishing a CLI
 release is independent of that deployment.
