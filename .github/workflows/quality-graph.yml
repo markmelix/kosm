@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+          graph-digest: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,7 +64,7 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+      QG_GRAPH_DIGEST: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862
   lint:
     name: Go lint
     runs-on: ubuntu-latest
@@ -94,7 +94,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+          graph-digest: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,7 +122,7 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+      QG_GRAPH_DIGEST: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+          graph-digest: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,4 +180,4 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3
+      QG_GRAPH_DIGEST: 7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862

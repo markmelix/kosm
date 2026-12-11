@@ -129,7 +129,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "5abd83889c308eb6eba0cd344d933a30f32276ba368ffb5adef288dacc86f3a3",
+  "graphDigest": "7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -160,7 +160,7 @@
       },
       "steps": [
         {
-          "name": "Build CLI and source archives",
+          "name": "Build CLI archives",
           "run": "bash scripts/release.sh prepare \"$GITHUB_REF_NAME\""
         },
         {
