@@ -2,16 +2,16 @@
 
 Kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
 
-## Quick start
+### Quick start
 
-### Install the CLI
+#### Install the CLI
 
 Add `GOBIN` (usually `$(go env GOPATH)/bin`) to your `PATH`.
 
 Then clone this repo and run `just install` from its root with Go 1.24+
 and [just](https://github.com/casey/just) installed.
 
-### Deploy an app
+#### Deploy an app
 
 In your app directory, add a `kosm.toml` next to your `Dockerfile`:
 
@@ -29,7 +29,7 @@ successful HTTP response at `/`.
 
 Then authorize with `kosm login` and run `kosm deploy` to deploy your service.
 
-## Contributing
+### Contributing
 
 - Use a short branch name such as `add-logs` and open a PR. Explain the
   change and link the relevant issue.
@@ -45,7 +45,7 @@ Run `just test` and `just lint` locally.
 
 If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check them with `just qg validate`.
 
-### Versioning
+#### Versioning
 
 | Component | Version |
 | --- | --- |
@@ -54,7 +54,7 @@ If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check
 | HTTP API | The URL prefix, currently `/v1`, identifies the CLI–server protocol. Breaking changes require a new protocol version. |
 | App manifest | The `version` field, currently `1`, identifies the format of `kosm.toml` or `app.toml`. |
 
-### Releasing the CLI
+#### Releasing the CLI
 
 On a clean, up-to-date `main`, run `just release-patch`, `just release-minor`,
 or `just release-major`. Confirm the proposed tag and commit list. For the
@@ -65,6 +65,6 @@ binaries for Linux, macOS, and Windows, a source archive, and `SHA256SUMS`.
 Review the draft and publish it when ready. Notes list platform changes
 oldest first and use PR titles where available.
 
-## License
+### License
 
 Kosm is licensed under [Apache License 2.0](LICENSE).
