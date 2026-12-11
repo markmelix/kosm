@@ -165,6 +165,7 @@ prepare_assets() {
   fi
 
   mkdir -p dist
+  cp LICENSE dist/LICENSE
 
   for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
     archive_cli "$version" "${platform%/*}" "${platform#*/}"
@@ -189,9 +190,9 @@ archive_cli() {
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/$executable" ./cmd/kosm-cli
 
   if [[ $os == windows ]]; then
-    (cd dist && zip -q "$archive.zip" "$executable")
+    (cd dist && zip -q "$archive.zip" "$executable" LICENSE)
   else
-    tar -C dist -czf "dist/$archive.tar.gz" "$executable"
+    tar -C dist -czf "dist/$archive.tar.gz" "$executable" LICENSE
   fi
 
   rm -- "dist/$executable"

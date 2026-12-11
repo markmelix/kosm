@@ -185,3 +185,7 @@ and can be edited before publication.
 
 Pushes to `main` still deploy the API and controller to Socrat. Publishing a CLI
 release is independent of that deployment.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
