@@ -118,9 +118,9 @@ def render(changes, platform_commits=None):
         if platform_commits is None or change.commit in platform_commits
     ]
     if not items:
-        return "### Platform\n\nNo platform changes since the previous release."
+        return "### Changes\n\nNo platform changes since the previous release."
 
-    return "### Platform\n\n" + "\n".join(items)
+    return "### Changes\n\n" + "\n".join(items)
 
 def refine_draft(tag, url, model, key):
     changes = load_changes(tag)

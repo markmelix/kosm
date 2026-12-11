@@ -74,7 +74,7 @@ operations:
     profile: release-go
     permissions: {contents: write}
     steps:
-      - name: Build CLI and source archives
+      - name: Build CLI archives
         run: bash scripts/release.sh prepare "$GITHUB_REF_NAME"
       - name: Create or refresh the draft
         run: bash scripts/release.sh draft "$GITHUB_REF_NAME"

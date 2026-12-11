@@ -198,7 +198,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: 1.26.10
-      - name: Build CLI and source archives
+      - name: Build CLI archives
         run: bash scripts/release.sh prepare "$GITHUB_REF_NAME"
       - name: Create or refresh the draft
         run: bash scripts/release.sh draft "$GITHUB_REF_NAME"
