@@ -129,6 +129,10 @@ def refine_draft(tag, url, model, key):
         return
 
     platform_commits = classify_with_litellm(url, model, key, changes)
+    if not platform_commits:
+        print("LiteLLM selected no platform changes. Keeping the generated notes.")
+        return
+
     updated = render(changes, platform_commits)
     if updated != original and has_original_notes(tag, original):
         subprocess.run(
