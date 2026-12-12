@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,7 +64,65 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+  build:
+    name: Go build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.10
+      - run: just build-check
+        name: Run Go build
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Go build result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
+        with:
+          operation: collect
+          node-id: build
+          title: Go build
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          approval-findings: 'false'
+          approval-files: 'false'
+          approval-node: 'false'
+          flow-id: main
+          operation-id: build
+          presentation: none
+      - name: Upload Go build result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/build.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Go build result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+    needs:
+      - graph-entry
+    env:
+      QG_FLOW_ID: main
+      QG_OPERATION_ID: build
+      QG_NODE_ID: build
+      QG_NODE_TITLE: Go build
+      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
   lint:
     name: Go lint
     runs-on: ubuntu-latest
@@ -94,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,7 +180,7 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -152,7 +210,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,7 +238,7 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
   format:
     name: Go formatting
     runs-on: ubuntu-latest
@@ -210,7 +268,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -238,4 +296,4 @@ jobs:
       QG_OPERATION_ID: format
       QG_NODE_ID: format
       QG_NODE_TITLE: Go formatting
-      QG_GRAPH_DIGEST: 2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164
+      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385

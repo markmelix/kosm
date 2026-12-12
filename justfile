@@ -3,6 +3,9 @@ golangci := 'GOTOOLCHAIN=go1.26.10 go run github.com/golangci/golangci-lint/v2/c
 build:
     go build -o bin/kosm ./cmd/kosm-cli
 
+build-check:
+    go build ./...
+
 install:
     #!/usr/bin/env bash
     set -euo pipefail
