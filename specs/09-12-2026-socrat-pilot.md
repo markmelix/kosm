@@ -37,8 +37,8 @@ a non-root BusyBox container.
 
 ### 2. Application declaration and naming
 
-The initial spec's `kosm.toml` remains the preferred filename when both files
-are present. The CLI accepts `app.toml` as a fallback and the fixture uses it.
+The CLI requires `kosm.toml` next to the `Dockerfile`. Rename any legacy
+`app.toml` manifest to `kosm.toml` before using the updated CLI.
 
 ```toml
 version = 1

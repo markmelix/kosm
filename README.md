@@ -52,7 +52,7 @@ If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check
 | CLI | Public releases use [SemVer](https://semver.org/) tags such as `v0.1.0`. |
 | API implementation and controller | Builds from `main` are identified by their source commit and image digests. |
 | HTTP API | The URL prefix, currently `/v1`, identifies the CLI–server protocol. Breaking changes require a new protocol version. |
-| App manifest | The `version` field, currently `1`, identifies the format of `kosm.toml` or `app.toml`. |
+| App manifest | The `version` field, currently `1`, identifies the format of `kosm.toml`. |
 
 #### Releasing the CLI
 

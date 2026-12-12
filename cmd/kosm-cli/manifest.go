@@ -22,11 +22,9 @@ type manifest struct {
 }
 
 func readManifest() (manifest, error) {
+	const file = "kosm.toml"
+
 	var config manifest
-	file := "kosm.toml"
-	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
-		file = "app.toml"
-	}
 
 	metadata, err := toml.DecodeFile(file, &config)
 	if err != nil {
