@@ -37,8 +37,7 @@ a non-root BusyBox container.
 
 ### 2. Application declaration and naming
 
-The CLI requires `kosm.toml` next to the `Dockerfile`. Rename any legacy
-`app.toml` manifest to `kosm.toml` before using the updated CLI.
+The CLI requires `kosm.toml` next to the `Dockerfile`.
 
 ```toml
 version = 1
