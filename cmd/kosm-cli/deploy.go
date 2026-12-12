@@ -44,13 +44,25 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 	return c.applyAndWait(ctx, metadata, spec, timeout)
 }
 
-func (c cli) applyAndWait(ctx context.Context, metadata api.Metadata, spec api.Spec, timeout time.Duration) error {
+func (c cli) applyAndWait(
+	ctx context.Context,
+	metadata api.Metadata,
+	spec api.Spec,
+	timeout time.Duration,
+) error {
 	if c.remote != nil {
 		var service api.Service
 		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		release := api.ReleaseRequest{Spec: spec, ResourceVersion: metadata.ResourceVersion}
-		if err := c.remote.json(requestCtx, http.MethodPut, c.remotePath(), release, &service); err != nil {
+		err := c.remote.json(
+			requestCtx,
+			http.MethodPut,
+			c.remotePath(),
+			release,
+			&service,
+		)
+		if err != nil {
 			return err
 		}
 		return c.wait(ctx, service, timeout)
@@ -66,7 +78,19 @@ func (c cli) applyAndWait(ctx context.Context, metadata api.Metadata, spec api.S
 		return err
 	}
 
-	command := exec.CommandContext(ctx, "kubectl", "-n", c.namespace, "apply", "--server-side", "--field-manager=kosm-cli", "-f", "-", "-o", "json")
+	command := exec.CommandContext( // #nosec G204 -- kubectl is fixed; the namespace is a separate option value.
+		ctx,
+		"kubectl",
+		"-n",
+		c.namespace,
+		"apply",
+		"--server-side",
+		"--field-manager=kosm-cli",
+		"-f",
+		"-",
+		"-o",
+		"json",
+	)
 	command.Stdin = bytes.NewReader(data)
 	command.Stderr = os.Stderr
 	out, err := command.Output()
@@ -102,7 +126,21 @@ func (c cli) build(ctx context.Context) (string, error) {
 	metadata := dir + "/metadata.json"
 
 	fmt.Printf("Building and pushing %s\n", tag)
-	if err := stream(ctx, "docker", "buildx", "build", "--platform", c.platform, "--push", "-t", tag, "--metadata-file", metadata, "."); err != nil {
+	err = stream(
+		ctx,
+		"docker",
+		"buildx",
+		"build",
+		"--platform",
+		c.platform,
+		"--push",
+		"-t",
+		tag,
+		"--metadata-file",
+		metadata,
+		".",
+	)
+	if err != nil {
 		return "", err
 	}
 
@@ -129,7 +167,11 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 		return errors.New("No successful release to roll back to")
 	}
 
-	metadata := api.Metadata{Name: service.Metadata.Name, ResourceVersion: service.Metadata.ResourceVersion}
+	metadata := api.Metadata{
+		UID: "", Generation: 0, DeletionTimestamp: nil,
+		Name:            service.Metadata.Name,
+		ResourceVersion: service.Metadata.ResourceVersion,
+	}
 	return c.applyAndWait(ctx, metadata, *target, timeout)
 }
 
@@ -144,12 +186,18 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 	for {
 		service, err := c.get(waitCtx)
 		if waitCtx.Err() != nil {
-			return fmt.Errorf("Stopped waiting for %s (%s): %w", target.Metadata.Name, previous, waitCtx.Err())
+			return fmt.Errorf(
+				"stopped waiting for %s (%s): %w",
+				target.Metadata.Name,
+				previous,
+				waitCtx.Err(),
+			)
 		}
 		if err != nil {
 			return err
 		}
-		if service.Metadata.Generation != target.Metadata.Generation || service.Metadata.UID != target.Metadata.UID {
+		if service.Metadata.Generation != target.Metadata.Generation ||
+			service.Metadata.UID != target.Metadata.UID {
 			return errors.New("Service changed while waiting for this release")
 		}
 
@@ -177,7 +225,12 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf("Stopped waiting for %s (%s): %w", target.Metadata.Name, previous, waitCtx.Err())
+			return fmt.Errorf(
+				"stopped waiting for %s (%s): %w",
+				target.Metadata.Name,
+				previous,
+				waitCtx.Err(),
+			)
 		case <-ticker.C:
 		}
 	}

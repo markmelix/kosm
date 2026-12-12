@@ -41,10 +41,19 @@ func InCluster() (*Client, error) {
 		return nil, fmt.Errorf("invalid Kubernetes service account CA")
 	}
 
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	var transport http.Transport
+	var tlsConfig tls.Config
+	tlsConfig.RootCAs = roots
+	tlsConfig.MinVersion = tls.VersionTLS12
+	transport.TLSClientConfig = &tlsConfig
 
 	return &Client{
-		http:    &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		http: &http.Client{
+			Jar:           nil,
+			Timeout:       0,
+			Transport:     &transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		baseURL: "https://kubernetes.default.svc",
 	}, nil
 }
@@ -55,7 +64,11 @@ func (c *Client) Do(method, path, contentType string, input, output any) error {
 	return c.DoContext(ctx, method, path, contentType, input, output)
 }
 
-func (c *Client) DoContext(ctx context.Context, method, path, contentType string, input, output any) error {
+func (c *Client) DoContext(
+	ctx context.Context,
+	method, path, contentType string,
+	input, output any,
+) error {
 	var payload []byte
 	if input != nil {
 		var err error
@@ -77,7 +90,11 @@ func (c *Client) DoContext(ctx context.Context, method, path, contentType string
 	return nil
 }
 
-func (c *Client) Request(ctx context.Context, method, path, contentType string, input io.Reader) (io.ReadCloser, error) {
+func (c *Client) Request(
+	ctx context.Context,
+	method, path, contentType string,
+	input io.Reader,
+) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, input)
 	if err != nil {
 		return nil, err

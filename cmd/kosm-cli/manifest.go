@@ -9,6 +9,10 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
+var errServiceName = errors.New(
+	"service name must be an unreserved DNS label of up to 40 characters, starting with a lowercase letter",
+)
+
 type manifest struct {
 	Version int `toml:"version"`
 	Service struct {
@@ -35,7 +39,7 @@ func readManifest() (manifest, error) {
 		return config, errors.New("Manifest version must be 1")
 	}
 	if !api.ValidName(config.Service.Name) {
-		return config, errors.New("Service name must be an unreserved DNS label of up to 40 characters, starting with a lowercase letter")
+		return config, errServiceName
 	}
 	if config.Service.Port < 1 || config.Service.Port > 65535 {
 		return config, errors.New("Service port must be between 1 and 65535")

@@ -99,11 +99,23 @@ func (c controller) reconcile(path string, service api.Service) error {
 		"metadata": object{"resourceVersion": service.Metadata.ResourceVersion},
 		"status":   status,
 	}
-	return c.client.Do(http.MethodPatch, path+"/"+service.Metadata.Name+"/status", "application/merge-patch+json", patch, nil)
+
+	err := c.client.Do(
+		http.MethodPatch,
+		path+"/"+service.Metadata.Name+"/status",
+		"application/merge-patch+json",
+		patch, nil,
+	)
+	if err != nil {
+		return fmt.Errorf("update service status: %w", err)
+	}
+
+	return nil
 }
 
 func (c controller) rollout(service api.Service, host string) (string, string) {
-	if !api.ValidName(service.Metadata.Name) || !api.ValidImage(service.Spec.Image, c.imagePrefix, service.Metadata.Name) {
+	if !api.ValidName(service.Metadata.Name) ||
+		!api.ValidImage(service.Spec.Image, c.imagePrefix, service.Metadata.Name) {
 		return "Failed", "Service name or image does not match the platform policy"
 	}
 
@@ -111,23 +123,46 @@ func (c controller) rollout(service api.Service, host string) (string, string) {
 	base := "/namespaces/" + c.namespace
 	var deployment deploymentState
 
-	if err := c.apply("/apis/apps/v1"+base+"/deployments", name, service, c.deployment(service), &deployment); err != nil {
+	err := c.apply(
+		"/apis/apps/v1"+base+"/deployments",
+		name,
+		service,
+		c.deployment(service),
+		&deployment,
+	)
+	if err != nil {
 		return "Failed", err.Error()
 	}
-	if err := c.apply("/api/v1"+base+"/services", name, service, serviceObject(service), nil); err != nil {
+	err = c.apply(
+		"/api/v1"+base+"/services",
+		name,
+		service,
+		serviceObject(service),
+		nil,
+	)
+	if err != nil {
 		return "Failed", err.Error()
 	}
-	if err := c.apply("/apis/networking.k8s.io/v1"+base+"/ingresses", name, service, c.ingress(name, host), nil); err != nil {
+	err = c.apply(
+		"/apis/networking.k8s.io/v1"+base+"/ingresses",
+		name,
+		service,
+		c.ingress(name, host),
+		nil,
+	)
+	if err != nil {
 		return "Failed", err.Error()
 	}
 
 	if deployment.Status.ObservedGeneration >= deployment.Metadata.Generation {
-		if deployment.Status.UpdatedReplicas == 1 && deployment.Status.Replicas == 1 && deployment.Status.AvailableReplicas == 1 {
+		if deployment.Status.UpdatedReplicas == 1 && deployment.Status.Replicas == 1 &&
+			deployment.Status.AvailableReplicas == 1 {
 			return c.endpointState(name, base)
 		}
 
 		for _, condition := range deployment.Status.Conditions {
-			if condition.Reason == "ProgressDeadlineExceeded" || condition.Type == "ReplicaFailure" && condition.Status == "True" {
+			if condition.Reason == "ProgressDeadlineExceeded" ||
+				condition.Type == "ReplicaFailure" && condition.Status == "True" {
 				return "Failed", condition.Message
 			}
 		}
@@ -147,7 +182,13 @@ func (c controller) endpointState(name, base string) (string, string) {
 			Conditions []condition
 		}
 	}
-	err := c.client.Do(http.MethodGet, "/apis/cert-manager.io/v1"+base+"/certificates/"+certificateName, "", nil, &certificate)
+	err := c.client.Do(
+		http.MethodGet,
+		"/apis/cert-manager.io/v1"+base+"/certificates/"+certificateName,
+		"",
+		nil,
+		&certificate,
+	)
 	var apiError *kube.Error
 	if errors.As(err, &apiError) && apiError.Code == http.StatusNotFound {
 		return "Progressing", "Waiting for cert-manager to create the Certificate"

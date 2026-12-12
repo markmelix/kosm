@@ -17,6 +17,10 @@ import (
 	"github.com/markmelix/kosm/internal/kube"
 )
 
+var errConfiguration = errors.New(
+	"configure the HTTPS OIDC issuer, client ID, group, namespace, registry and TCP BuildKit endpoint",
+)
+
 type server struct {
 	client    *kube.Client
 	provider  *oidc.Provider
@@ -31,7 +35,10 @@ type server struct {
 
 func main() {
 	s := server{
-		login:     api.LoginConfig{Issuer: os.Getenv("KOSM_OIDC_ISSUER"), ClientID: os.Getenv("KOSM_OIDC_CLIENT_ID")},
+		login: api.LoginConfig{
+			Issuer:   os.Getenv("KOSM_OIDC_ISSUER"),
+			ClientID: os.Getenv("KOSM_OIDC_CLIENT_ID"),
+		},
 		group:     os.Getenv("KOSM_OIDC_GROUP"),
 		namespace: os.Getenv("KOSM_NAMESPACE"),
 		registry:  strings.TrimSuffix(os.Getenv("KOSM_IMAGE_PREFIX"), "/"),
@@ -68,7 +75,7 @@ func main() {
 func (s *server) configure() error {
 	if !strings.HasPrefix(s.login.Issuer, "https://") || s.login.ClientID == "" || s.group == "" ||
 		s.namespace == "" || s.registry == "" || !strings.HasPrefix(s.builder, "tcp://") {
-		return errors.New("Configure the HTTPS OIDC issuer, client ID, group, namespace, registry and TCP BuildKit endpoint")
+		return errConfiguration
 	}
 
 	var err error
@@ -84,7 +91,9 @@ func (s *server) configure() error {
 	if err != nil {
 		return err
 	}
-	s.verifier = s.provider.Verifier(&oidc.Config{ClientID: s.login.ClientID, SupportedSigningAlgs: []string{oidc.RS256}})
+	s.verifier = s.provider.Verifier(
+		verifierConfig(s.login.ClientID),
+	)
 	return nil
 }
 
@@ -144,4 +153,12 @@ func kubeError(w http.ResponseWriter, err error) {
 	}
 	log.Print(fmt.Errorf("service operation: %w", err))
 	http.Error(w, "Kubernetes request failed", http.StatusBadGateway)
+}
+
+func verifierConfig(clientID string) *oidc.Config {
+	var config oidc.Config
+	config.ClientID = clientID
+	config.SupportedSigningAlgs = []string{oidc.RS256}
+
+	return &config
 }

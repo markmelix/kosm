@@ -57,6 +57,11 @@ operations:
     profile: go
     run: &test-command just test
 
+  format:
+    title: Go formatting
+    profile: go
+    run: just fmt-check
+
   release-graph-entry:
     title: Validate quality graph
     profile: release-graph
@@ -100,6 +105,7 @@ flows:
       graph-entry: {}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
+      format: {needs: [graph-entry]}
   main:
     trigger:
       push:
@@ -109,6 +115,7 @@ flows:
       graph-entry: {}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
+      format: {needs: [graph-entry]}
   release:
     trigger:
       push:

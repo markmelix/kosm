@@ -14,6 +14,12 @@ import (
 	"github.com/moby/patternmatcher/ignorefile"
 )
 
+const (
+	executableBits  = 0o111
+	privateDirMode  = 0o700
+	privateFileMode = 0o600
+)
+
 const Limit = 32 << 20
 
 func Write(output io.Writer, root string) error {
@@ -123,8 +129,10 @@ func Extract(root string, input io.Reader) error {
 		if count >= 10000 {
 			return errors.New("Build context contains too many files")
 		}
-		if !filepath.IsLocal(header.Name) || strings.Contains(header.Name, "\\") || header.Typeflag != tar.TypeReg ||
-			header.Size < 0 || header.Size > Limit {
+		if !filepath.IsLocal(header.Name) || strings.Contains(header.Name, "\\") ||
+			header.Typeflag != tar.TypeReg ||
+			header.Size < 0 ||
+			header.Size > Limit {
 			return errors.New("Invalid build context entry")
 		}
 		if err := extractFile(root, header, archive); err != nil {
@@ -135,11 +143,21 @@ func Extract(root string, input io.Reader) error {
 
 func extractFile(root string, header *tar.Header, source io.Reader) error {
 	target := filepath.Join(root, header.Name)
-	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+	err := os.MkdirAll(filepath.Dir(target), privateDirMode)
+	if err != nil {
 		return err
 	}
 
-	file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600|os.FileMode(header.Mode)&0111)
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return fmt.Errorf("open build context root: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+	file, err := dir.OpenFile(
+		header.Name,
+		os.O_WRONLY|os.O_CREATE|os.O_EXCL,
+		privateFileMode|os.FileMode(header.Mode&executableBits),
+	)
 	if err != nil {
 		return err
 	}

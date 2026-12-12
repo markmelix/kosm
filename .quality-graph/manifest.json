@@ -37,6 +37,14 @@
             "graph-entry"
           ],
           "operation": "test"
+        },
+        {
+          "checkpoint": {},
+          "id": "format",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "format"
         }
       ],
       "presentation": "none",
@@ -123,13 +131,21 @@
             "graph-entry"
           ],
           "operation": "test"
+        },
+        {
+          "checkpoint": {},
+          "id": "format",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "format"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "7c4fe0c44918d6956d72bcca842e1ef17767e719ffb777a050a0a1a2bf09f862",
+  "graphDigest": "2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -172,6 +188,30 @@
         }
       ],
       "title": "Draft GitHub release"
+    },
+    "format": {
+      "diffOnly": false,
+      "env": {},
+      "id": "format",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just fmt-check"
+      },
+      "title": "Go formatting"
     },
     "graph-entry": {
       "diffOnly": false,

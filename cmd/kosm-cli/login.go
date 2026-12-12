@@ -19,6 +19,8 @@ import (
 	"golang.org/x/oauth2"
 )
 
+const privateDirMode = 0o700
+
 const callbackURL = "http://127.0.0.1:43873/callback"
 
 type session struct {
@@ -71,7 +73,10 @@ func login(ctx context.Context, endpoint string) error {
 	if err := client.json(ctx, http.MethodGet, "/v1/session", nil, nil); err != nil {
 		return err
 	}
-	if err := saveSession(session{Endpoint: endpoint, AccessToken: token.AccessToken, Expiry: token.Expiry}); err != nil {
+	err = saveSession(
+		session{Endpoint: endpoint, AccessToken: token.AccessToken, Expiry: token.Expiry},
+	)
+	if err != nil {
 		return err
 	}
 
@@ -168,7 +173,8 @@ func saveSession(current session) error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	err = os.MkdirAll(dir, privateDirMode)
+	if err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(dir, "session-")

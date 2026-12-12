@@ -41,7 +41,7 @@ Then authorize with `kosm login` and run `kosm deploy` to deploy your service.
 - Squash and merge with an empty body and a PR suffix, as in
   `add deployment logs (#42)`. Delete the source branch from `origin`.
 
-Run `just test` and `just lint` locally.
+Run `just test`, `just lint`, and `just fmt-check` locally. Use `just fmt` to apply Go formatting.
 
 If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check them with `just qg validate`.
 

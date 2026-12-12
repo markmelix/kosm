@@ -17,7 +17,8 @@ func TestIngressWildcardCertificate(t *testing.T) {
 	c.wildcardCertificate = ""
 	ingress = c.ingress("hello-12345678", "hello.apps.socrat.alchemmist.xyz")
 	annotations := ingress["metadata"].(object)["annotations"].(object)
-	if annotations["cert-manager.io/cluster-issuer"] != "letsencrypt-http01" || c.certificateName("hello") != "hello-tls" {
+	if annotations["cert-manager.io/cluster-issuer"] != "letsencrypt-http01" ||
+		c.certificateName("hello") != "hello-tls" {
 		t.Fatal("Per-service TLS must remain available")
 	}
 }

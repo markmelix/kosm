@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/markmelix/kosm/internal/api"
@@ -24,7 +25,12 @@ type deploymentState struct {
 	}
 }
 
-func (c controller) apply(path, name string, service api.Service, resource object, result any) error {
+func (c controller) apply(
+	path, name string,
+	service api.Service,
+	resource object,
+	result any,
+) error {
 	resource["metadata"].(object)["name"] = name
 	resource["metadata"].(object)["namespace"] = c.namespace
 	resource["metadata"].(object)["ownerReferences"] = []object{{
@@ -35,7 +41,18 @@ func (c controller) apply(path, name string, service api.Service, resource objec
 		"controller": true,
 	}}
 
-	return c.client.Do(http.MethodPatch, path+"/"+name+"?fieldManager=kosm-controller", "application/apply-patch+yaml", resource, result)
+	err := c.client.Do(
+		http.MethodPatch,
+		path+"/"+name+"?fieldManager=kosm-controller",
+		"application/apply-patch+yaml",
+		resource,
+		result,
+	)
+	if err != nil {
+		return fmt.Errorf("apply %s: %w", name, err)
+	}
+
+	return nil
 }
 
 func (c controller) deployment(service api.Service) object {
@@ -119,7 +136,12 @@ func (c controller) ingress(name, host string) object {
 		spec["tls"] = []object{{"hosts": []string{host}, "secretName": certificate}}
 	}
 
-	return object{"apiVersion": "networking.k8s.io/v1", "kind": "Ingress", "metadata": metadata, "spec": spec}
+	return object{
+		"apiVersion": "networking.k8s.io/v1",
+		"kind":       "Ingress",
+		"metadata":   metadata,
+		"spec":       spec,
+	}
 }
 
 func (c controller) certificateName(name string) string {

@@ -50,8 +50,13 @@ func (s server) put(w http.ResponseWriter, r *http.Request) {
 
 func (s server) apply(w http.ResponseWriter, r *http.Request, release api.ReleaseRequest) {
 	name := r.PathValue("name")
-	if release.Port < 1 || release.Port > 65535 || !api.ValidImage(release.Image, s.registry, name) {
-		http.Error(w, "Invalid port or image. Use the service's Harbor repository and a SHA-256 digest", http.StatusBadRequest)
+	if release.Port < 1 || release.Port > 65535 ||
+		!api.ValidImage(release.Image, s.registry, name) {
+		http.Error(
+			w,
+			"Invalid port or image. Use the service's Harbor repository and a SHA-256 digest",
+			http.StatusBadRequest,
+		)
 		return
 	}
 
@@ -65,7 +70,14 @@ func (s server) apply(w http.ResponseWriter, r *http.Request, release api.Releas
 		"spec":       release.Spec,
 	}
 	var service api.Service
-	err := s.client.DoContext(ctx, http.MethodPatch, s.servicePath(name)+"?fieldManager=kosm-cli", "application/apply-patch+yaml", desired, &service)
+	err := s.client.DoContext(
+		ctx,
+		http.MethodPatch,
+		s.servicePath(name)+"?fieldManager=kosm-cli",
+		"application/apply-patch+yaml",
+		desired,
+		&service,
+	)
 	if err != nil {
 		kubeError(w, err)
 		return
@@ -84,7 +96,14 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 			"propagationPolicy": "Foreground",
 			"preconditions":     map[string]string{"uid": service.Metadata.UID},
 		}
-		err = s.client.DoContext(ctx, http.MethodDelete, s.servicePath(name), "application/json", options, nil)
+		err = s.client.DoContext(
+			ctx,
+			http.MethodDelete,
+			s.servicePath(name),
+			"application/json",
+			options,
+			nil,
+		)
 	}
 	if err != nil {
 		kubeError(w, err)
@@ -111,7 +130,15 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	listCtx, listCancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer listCancel()
 	query := url.Values{"labelSelector": {api.OwnerLabel + "=" + service.Metadata.UID}}
-	if err := s.client.DoContext(listCtx, http.MethodGet, base+"?"+query.Encode(), "", nil, &pods); err != nil {
+	err = s.client.DoContext(
+		listCtx,
+		http.MethodGet,
+		base+"?"+query.Encode(),
+		"",
+		nil,
+		&pods,
+	)
+	if err != nil {
 		kubeError(w, err)
 		return
 	}
@@ -120,7 +147,10 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	latest := slices.MaxFunc(pods.Items, func(a, b pod) int { return strings.Compare(a.Metadata.CreationTimestamp, b.Metadata.CreationTimestamp) })
+	latest := slices.MaxFunc(
+		pods.Items,
+		func(a, b pod) int { return strings.Compare(a.Metadata.CreationTimestamp, b.Metadata.CreationTimestamp) },
+	)
 	if latest.Metadata.Name == "" {
 		http.Error(w, "No application logs yet", http.StatusNotFound)
 		return
@@ -129,7 +159,13 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 
-	body, err := s.client.Request(ctx, http.MethodGet, base+"/"+latest.Metadata.Name+"/log?container=app&tailLines=100&follow=true", "", nil)
+	body, err := s.client.Request(
+		ctx,
+		http.MethodGet,
+		base+"/"+latest.Metadata.Name+"/log?container=app&tailLines=100&follow=true",
+		"",
+		nil,
+	)
 	if err != nil {
 		kubeError(w, err)
 		return

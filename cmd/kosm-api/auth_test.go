@@ -30,9 +30,11 @@ func TestSandboxAuthorization(t *testing.T) {
 
 	s := server{
 		group: group,
-		verifier: oidc.NewVerifier(issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}, &oidc.Config{
-			ClientID: audience, SupportedSigningAlgs: []string{oidc.RS256},
-		}),
+		verifier: oidc.NewVerifier(
+			issuer,
+			&oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}},
+			verifierConfig(audience),
+		),
 	}
 	handler := s.authorize(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

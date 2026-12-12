@@ -128,7 +128,14 @@ func (c cli) get(ctx context.Context) (api.Service, error) {
 		return service, err
 	}
 
-	out, err := c.kubectl(ctx, "get", api.Resource+".platform.kosm.io", c.manifest.Service.Name, "-o", "json")
+	out, err := c.kubectl(
+		ctx,
+		"get",
+		api.Resource+".platform.kosm.io",
+		c.manifest.Service.Name,
+		"-o",
+		"json",
+	)
 	if err != nil {
 		return api.Service{}, err
 	}
@@ -155,7 +162,20 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 			_, err = io.Copy(os.Stdout, body)
 			return err
 		}
-		return stream(ctx, "kubectl", "-n", c.namespace, "logs", "-l", api.OwnerLabel+"="+service.Metadata.UID, "--all-containers=true", "--prefix=true", "--tail=100", "-f")
+
+		return stream(
+			ctx,
+			"kubectl",
+			"-n",
+			c.namespace,
+			"logs",
+			"-l",
+			api.OwnerLabel+"="+service.Metadata.UID,
+			"--all-containers=true",
+			"--prefix=true",
+			"--tail=100",
+			"-f",
+		)
 	case "open":
 		if service.Status.URL == "" {
 			return errors.New("Service URL is pending")
@@ -169,13 +189,25 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 		if c.remote != nil {
 			return c.remoteDestroy(ctx)
 		}
-		return stream(ctx, "kubectl", "-n", c.namespace, "delete", api.Resource+".platform.kosm.io", service.Metadata.Name, "--cascade=foreground", "--timeout=2m")
+
+		return stream(
+			ctx,
+			"kubectl",
+			"-n",
+			c.namespace,
+			"delete",
+			api.Resource+".platform.kosm.io",
+			service.Metadata.Name,
+			"--cascade=foreground",
+			"--timeout=2m",
+		)
 	}
 	return nil
 }
 
 func phase(service api.Service) string {
-	if service.Metadata.Generation != service.Status.ObservedGeneration || service.Status.Phase == "" {
+	if service.Metadata.Generation != service.Status.ObservedGeneration ||
+		service.Status.Phase == "" {
 		return "Pending"
 	}
 	return service.Status.Phase

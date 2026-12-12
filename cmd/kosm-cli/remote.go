@@ -53,7 +53,11 @@ func (c remoteClient) json(ctx context.Context, method, path string, input, outp
 	return nil
 }
 
-func (c remoteClient) request(ctx context.Context, method, path, kind string, input io.Reader) (io.ReadCloser, error) {
+func (c remoteClient) request(
+	ctx context.Context,
+	method, path, kind string,
+	input io.Reader,
+) (io.ReadCloser, error) {
 	endpoint, err := url.Parse(c.endpoint)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" ||
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Path != "" {
@@ -68,7 +72,12 @@ func (c remoteClient) request(ctx context.Context, method, path, kind string, in
 	}
 	request.Header.Set("Content-Type", kind)
 
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{
+		Transport:     nil,
+		Jar:           nil,
+		Timeout:       0,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, err
@@ -76,7 +85,11 @@ func (c remoteClient) request(ctx context.Context, method, path, kind string, in
 	if response.StatusCode >= 300 {
 		defer response.Body.Close()
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, &remoteError{code: response.StatusCode, message: string(bytes.TrimSpace(message))}
+
+		return nil, &remoteError{
+			code:    response.StatusCode,
+			message: string(bytes.TrimSpace(message)),
+		}
 	}
 	return response.Body, nil
 }

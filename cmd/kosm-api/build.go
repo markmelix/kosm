@@ -65,7 +65,11 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	image, err := s.buildImage(ctx, dir, source, repository)
 	if err != nil {
 		log.Printf("Build for %s: %v", r.PathValue("name"), err)
-		http.Error(w, "Remote build failed. Ask the platform operator to check the builder", http.StatusBadGateway)
+		http.Error(
+			w,
+			"Remote build failed. Ask the platform operator to check the builder",
+			http.StatusBadGateway,
+		)
 		return
 	}
 
@@ -78,12 +82,32 @@ func (s server) buildImage(ctx context.Context, dir, source, repository string) 
 		return "", err
 	}
 	metadata := filepath.Join(dir, "metadata.json")
-	command := exec.CommandContext(ctx, "buildctl",
-		"--addr", s.builder, "--tlsservername", "kosm-buildkit",
-		"--tlscacert", "/buildkit-tls/ca.crt", "--tlscert", "/buildkit-tls/tls.crt", "--tlskey", "/buildkit-tls/tls.key",
-		"build", "--frontend", "dockerfile.v0", "--local", "context="+source, "--local", "dockerfile="+source,
-		"--opt", "platform=linux/amd64", "--output", "type=image,name="+repository+":kosm-"+hex.EncodeToString(id[:])+",push=true",
-		"--metadata-file", metadata,
+	command := exec.CommandContext( // #nosec G204 -- buildctl is fixed; options and their values are separate arguments.
+		ctx,
+		"buildctl",
+		"--addr",
+		s.builder,
+		"--tlsservername",
+		"kosm-buildkit",
+		"--tlscacert",
+		"/buildkit-tls/ca.crt",
+		"--tlscert",
+		"/buildkit-tls/tls.crt",
+		"--tlskey",
+		"/buildkit-tls/tls.key",
+		"build",
+		"--frontend",
+		"dockerfile.v0",
+		"--local",
+		"context="+source,
+		"--local",
+		"dockerfile="+source,
+		"--opt",
+		"platform=linux/amd64",
+		"--output",
+		"type=image,name="+repository+":kosm-"+hex.EncodeToString(id[:])+",push=true",
+		"--metadata-file",
+		metadata,
 	)
 	if err := command.Run(); err != nil {
 		return "", fmt.Errorf("BuildKit failed: %w", err)
