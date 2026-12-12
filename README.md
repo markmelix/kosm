@@ -1,6 +1,6 @@
 ![kosm](header.png)
 
-kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
+A PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
 
 ### Quick start
 
