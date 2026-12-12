@@ -1,6 +1,6 @@
-## Kosm
+![kosm](header.png)
 
-Kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
+kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
 
 ### Quick start
 
@@ -67,4 +67,4 @@ oldest first and use PR titles where available.
 
 ### License
 
-Kosm is licensed under [Apache License 2.0](LICENSE).
+kosm is licensed under [Apache License 2.0](LICENSE).
