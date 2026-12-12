@@ -51,7 +51,7 @@ operations:
   build:
     title: Go build
     profile: go
-    run: just build-check
+    run: just build
   lint:
     title: Go lint
     profile: go

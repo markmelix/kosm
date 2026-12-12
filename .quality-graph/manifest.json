@@ -161,7 +161,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385",
+  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -188,7 +188,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just build-check"
+        "run": "just build"
       },
       "title": "Go build"
     },

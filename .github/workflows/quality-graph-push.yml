@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          graph-digest: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,7 +64,7 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+      QG_GRAPH_DIGEST: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
   build:
     name: Go build
     runs-on: ubuntu-latest
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: 1.26.10
-      - run: just build-check
+      - run: just build
         name: Run Go build
         id: quality-command
         continue-on-error: true
@@ -94,7 +94,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          graph-digest: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,7 +122,7 @@ jobs:
       QG_OPERATION_ID: build
       QG_NODE_ID: build
       QG_NODE_TITLE: Go build
-      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+      QG_GRAPH_DIGEST: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
   lint:
     name: Go lint
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          graph-digest: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,7 +180,7 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+      QG_GRAPH_DIGEST: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -210,7 +210,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          graph-digest: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -238,7 +238,7 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+      QG_GRAPH_DIGEST: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
   format:
     name: Go formatting
     runs-on: ubuntu-latest
@@ -268,7 +268,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+          graph-digest: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -296,4 +296,4 @@ jobs:
       QG_OPERATION_ID: format
       QG_NODE_ID: format
       QG_NODE_TITLE: Go formatting
-      QG_GRAPH_DIGEST: 1d7d1e15417cc8537a698205bcd8589e374453dfc2542722882210fdcdbeb385
+      QG_GRAPH_DIGEST: d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba
