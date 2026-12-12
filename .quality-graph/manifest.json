@@ -24,6 +24,14 @@
         },
         {
           "checkpoint": {},
+          "id": "build",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "build"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -118,6 +126,14 @@
         },
         {
           "checkpoint": {},
+          "id": "build",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "build"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -145,13 +161,37 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "2dd678d809713216b520574536eef263e55c03cfef23a9cd8aa58ace496aa164",
+  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
   "graphVersion": 0,
   "labels": {
     "enabled": false
   },
   "manifestVersion": 1,
   "operations": {
+    "build": {
+      "diffOnly": false,
+      "env": {},
+      "id": "build",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just build"
+      },
+      "title": "Go build"
+    },
     "draft": {
       "diffOnly": false,
       "env": {},

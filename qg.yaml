@@ -48,6 +48,10 @@ operations:
     title: Validate quality graph
     profile: graph
     run: &graph-entry-command just qg validate
+  build:
+    title: Go build
+    profile: go
+    run: just build
   lint:
     title: Go lint
     profile: go
@@ -103,6 +107,7 @@ flows:
     presentation: github-pr
     nodes:
       graph-entry: {}
+      build: {needs: [graph-entry]}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
@@ -113,6 +118,7 @@ flows:
     dependencies: graph
     nodes:
       graph-entry: {}
+      build: {needs: [graph-entry]}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
