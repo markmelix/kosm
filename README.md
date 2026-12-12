@@ -1,7 +1,5 @@
 ![kosm](header.png)
 
-A PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
-
 ### Quick start
 
 #### Install the CLI
