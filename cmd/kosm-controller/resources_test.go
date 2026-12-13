@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"github.com/markmelix/kosm/internal/api"
+	"github.com/markmelix/kosm/internal/postgres"
+)
 
 func TestIngressWildcardCertificate(t *testing.T) {
 	c := controller{issuer: "letsencrypt-http01", wildcardCertificate: "kosm-wildcard-tls"}
@@ -20,5 +27,39 @@ func TestIngressWildcardCertificate(t *testing.T) {
 	if annotations["cert-manager.io/cluster-issuer"] != "letsencrypt-http01" ||
 		c.certificateName("hello") != "hello-tls" {
 		t.Fatal("Per-service TLS must remain available")
+	}
+}
+
+func TestPostgresPodBinding(t *testing.T) {
+	t.Parallel()
+	var service api.Service
+	service.Metadata.UID = "service-uid"
+	var platform controller
+	var err error
+	platform.postgres, err = postgres.Load("", "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := json.Marshal(platform.deployment(service))
+	if err != nil || bytes.Contains(before, []byte(postgres.DSNKey)) {
+		t.Fatal("ordinary workload received a binding")
+	}
+	service.Spec.Postgres = "preview-db"
+	service.Spec.Retention = api.Retain
+	phase, _ := platform.bind(service, &service.Status)
+	if phase != phaseFailed {
+		t.Fatal("controller must reject an unconfigured cluster")
+	}
+	after, err := json.Marshal(platform.deployment(service))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{postgres.DSNKey, "secretKeyRef", platform.postgres.SecretName(service), "ca.crt"} {
+		if !bytes.Contains(after, []byte(field)) {
+			t.Fatalf("missing binding field %s", field)
+		}
+	}
+	if bytes.Contains(after, []byte("postgresql://")) {
+		t.Fatal("DSN should not be in the Deployment")
 	}
 }

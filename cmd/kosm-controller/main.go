@@ -6,15 +6,18 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/markmelix/kosm/internal/api"
 	"github.com/markmelix/kosm/internal/kube"
+	"github.com/markmelix/kosm/internal/postgres"
 )
 
 type object = map[string]any
 
 type controller struct {
+	postgres            *postgres.Provider
 	client              *kube.Client
 	namespace           string
 	domain              string
@@ -45,6 +48,10 @@ func main() {
 		log.Fatal("namespace, domain, ingress class and image prefix are required")
 	}
 
+	c.postgres, err = postgres.Load(os.Getenv("KOSM_POSTGRES_CONFIG"), c.namespace, client)
+	if err != nil {
+		log.Fatal(err)
+	}
 	log.Printf("Reconciling services in %s", c.namespace)
 	for {
 		if err := c.sync(); err != nil {
@@ -62,9 +69,6 @@ func (c controller) sync() error {
 	}
 
 	for _, service := range list.Items {
-		if service.Metadata.DeletionTimestamp != nil {
-			continue
-		}
 		if err := c.reconcile(path, service); err != nil {
 			log.Printf("%s: %v", service.Metadata.Name, err)
 		}
@@ -74,6 +78,14 @@ func (c controller) sync() error {
 }
 
 func (c controller) reconcile(path string, service api.Service) error {
+	if service.Metadata.DeletionTimestamp != nil {
+		return c.finalize(path, service)
+	}
+	if c.requiresRegistration(service) {
+		finalizers := append(slices.Clone(service.Metadata.Finalizers), databaseFinalizer)
+
+		return c.setFinalizers(path, service, finalizers)
+	}
 	status := service.Status
 	status.ObservedGeneration = service.Metadata.Generation
 
@@ -84,14 +96,17 @@ func (c controller) reconcile(path string, service api.Service) error {
 	host := service.Metadata.Name + "." + c.domain
 	status.URL = scheme + "://" + host
 
-	status.Phase, status.Message = c.rollout(service, host)
+	status.Phase, status.Message = c.rollout(service, host, &status)
 	if status.Phase == "Ready" && (status.Current == nil || *status.Current != service.Spec) {
 		status.Previous = status.Current
 		status.Current = &service.Spec
 	}
 
-	if status.Phase == service.Status.Phase && status.Message == service.Status.Message &&
-		status.ObservedGeneration == service.Status.ObservedGeneration && status.URL == service.Status.URL {
+	if status.PostgresReady == service.Status.PostgresReady &&
+		status.Phase == service.Status.Phase &&
+		status.Message == service.Status.Message &&
+		status.ObservedGeneration == service.Status.ObservedGeneration &&
+		status.URL == service.Status.URL {
 		return nil
 	}
 
@@ -113,12 +128,31 @@ func (c controller) reconcile(path string, service api.Service) error {
 	return nil
 }
 
-func (c controller) rollout(service api.Service, host string) (string, string) {
-	if !api.ValidName(service.Metadata.Name) ||
-		!api.ValidImage(service.Spec.Image, c.imagePrefix, service.Metadata.Name) {
+func (c controller) validService(service api.Service) bool {
+	return api.ValidName(service.Metadata.Name) &&
+		api.ValidImage(service.Spec.Image, c.imagePrefix, service.Metadata.Name)
+}
+
+func (c controller) rollout(
+	service api.Service,
+	host string,
+	status *api.Status,
+) (string, string) {
+	if !c.validService(service) {
 		return "Failed", "Service name or image does not match the platform policy"
 	}
 
+	if service.Spec.Postgres != "" {
+		phase, message := c.bind(service, status)
+		if phase != "" {
+			return phase, message
+		}
+	}
+
+	return c.applyWorkload(service, host)
+}
+
+func (c controller) applyWorkload(service api.Service, host string) (string, string) {
 	name := service.Metadata.Name + "-" + service.Metadata.UID[:8]
 	base := "/namespaces/" + c.namespace
 	var deployment deploymentState

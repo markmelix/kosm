@@ -14,6 +14,11 @@ var errServiceName = errors.New(
 )
 
 type manifest struct {
+	Postgres struct {
+		Enabled   bool   `toml:"enabled"`
+		Cluster   string `toml:"cluster"`
+		Retention string `toml:"retention"`
+	} `toml:"postgres"`
 	Version int `toml:"version"`
 	Service struct {
 		Name string `toml:"name"`
@@ -21,9 +26,13 @@ type manifest struct {
 	} `toml:"service"`
 }
 
-func readManifest() (manifest, error) {
-	const file = "kosm.toml"
+var errPostgres = errors.New("postgres requires a cluster name and a retain or delete policy")
 
+func readManifest() (manifest, error) {
+	return parseManifest("kosm.toml")
+}
+
+func parseManifest(file string) (manifest, error) {
 	var config manifest
 
 	metadata, err := toml.DecodeFile(file, &config)
@@ -43,6 +52,16 @@ func readManifest() (manifest, error) {
 		return config, errors.New("Service port must be between 1 and 65535")
 	}
 
+	if !config.Postgres.Enabled {
+		config.Postgres.Cluster = ""
+		config.Postgres.Retention = ""
+	} else if config.Postgres.Retention == "" {
+		config.Postgres.Retention = api.Retain
+	}
+	if config.Postgres.Enabled &&
+		(config.Postgres.Cluster == "" || !api.ValidPostgres(config.Postgres.Cluster, config.Postgres.Retention)) {
+		return config, errPostgres
+	}
 	return config, nil
 }
 

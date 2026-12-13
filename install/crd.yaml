@@ -23,7 +23,19 @@ spec:
             spec:
               type: object
               required: [image, port]
+              x-kubernetes-validations:
+                - rule: 'has(self.postgres) == has(self.retention)'
+                  message: Set both postgres and retention or neither
+                - rule: '!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)'
+                  message: An existing database binding and retention policy cannot change
               properties:
+                postgres:
+                  type: string
+                  maxLength: 63
+                  pattern: '^[a-z]([a-z0-9-]*[a-z0-9])?$'
+                retention:
+                  type: string
+                  enum: [retain, delete]
                 image:
                   type: string
                   maxLength: 255
@@ -35,6 +47,8 @@ spec:
             status:
               type: object
               properties:
+                postgresReady:
+                  type: boolean
                 observedGeneration:
                   type: integer
                   format: int64
@@ -49,6 +63,10 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    postgres:
+                      type: string
+                    retention:
+                      type: string
                     image:
                       type: string
                     port:
@@ -57,6 +75,10 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    postgres:
+                      type: string
+                    retention:
+                      type: string
                     image:
                       type: string
                     port:

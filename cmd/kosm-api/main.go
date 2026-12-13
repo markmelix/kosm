@@ -21,7 +21,13 @@ var errConfiguration = errors.New(
 	"configure the HTTPS OIDC issuer, client ID, group, namespace, registry and TCP BuildKit endpoint",
 )
 
+func (s server) allowed(spec api.Spec) bool {
+	return api.ValidPostgres(spec.Postgres, spec.Retention) &&
+		(spec.Postgres == "" || slices.Contains(s.clusters, spec.Postgres))
+}
+
 type server struct {
+	clusters  []string
 	client    *kube.Client
 	provider  *oidc.Provider
 	verifier  *oidc.IDTokenVerifier
@@ -35,6 +41,7 @@ type server struct {
 
 func main() {
 	s := server{
+		clusters: strings.Split(os.Getenv("KOSM_POSTGRES_CLUSTERS"), ","),
 		login: api.LoginConfig{
 			Issuer:   os.Getenv("KOSM_OIDC_ISSUER"),
 			ClientID: os.Getenv("KOSM_OIDC_CLIENT_ID"),
