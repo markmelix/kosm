@@ -51,6 +51,8 @@ YAML checks use Node.js 24, npm, and uv. Quality Graph validates its generated w
 
 TOML checks use uv to run a pinned version of Taplo.
 
+Run `just fuzz` for a 15-second native Go fuzz test of build context extraction. `just test` also runs the seed cases.
+
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
 
 Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.

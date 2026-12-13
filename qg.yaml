@@ -73,6 +73,11 @@ operations:
     profile: go
     run: &test-command just test
 
+  fuzz:
+    title: Go fuzz build context
+    profile: go
+    run: just fuzz
+
   format:
     title: Go formatting
     profile: go
@@ -153,6 +158,7 @@ flows:
       links: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
@@ -170,6 +176,7 @@ flows:
       links: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
