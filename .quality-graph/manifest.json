@@ -61,6 +61,14 @@
             "graph-entry"
           ],
           "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "none",
@@ -171,13 +179,21 @@
             "graph-entry"
           ],
           "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "247b937a557fb67550ef86515db8aeba21fa245aca113c277bf2e608283def79",
+  "graphDigest": "5ea611a8de737410e553c985a348999963d4b87bcd9c961af9977ae02a0ff1df",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -448,6 +464,30 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "shell-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "shell-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-shell fmt-shell-check"
+      },
+      "title": "Shell lint and formatting"
     },
     "test": {
       "diffOnly": false,

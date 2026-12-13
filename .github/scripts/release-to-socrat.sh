@@ -6,9 +6,9 @@ trap 'rm -rf -- "$work_dir"' EXIT
 chmod 700 "$work_dir"
 umask 077
 : "${HOMELAB_DEPLOY_KEY:?missing Homelab deploy key}"
-printf '%s\n' "$HOMELAB_DEPLOY_KEY" | tr -d '\r' > "$work_dir/key"
+printf '%s\n' "$HOMELAB_DEPLOY_KEY" | tr -d '\r' >"$work_dir/key"
 unset HOMELAB_DEPLOY_KEY
-printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work_dir/known_hosts"
+printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$work_dir/known_hosts"
 export GIT_SSH_COMMAND="ssh -F /dev/null -p 443 -o Hostname=ssh.github.com -o HostKeyAlias=github.com -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$work_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=15 -i '$work_dir/key'"
 
 git clone --depth 1 --branch main git@github.com:alchemmist/homelab.git "$work_dir/homelab"

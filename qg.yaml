@@ -72,6 +72,11 @@ operations:
     profile: go
     run: just fmt-go-check
 
+  shell-check:
+    title: Shell lint and formatting
+    profile: graph
+    run: just lint-shell fmt-shell-check
+
   md-check:
     title: Markdown lint and formatting
     profile: node
@@ -123,6 +128,7 @@ flows:
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
       md-check: {needs: [graph-entry]}
+      shell-check: {needs: [graph-entry]}
   main:
     trigger:
       push:
@@ -135,6 +141,7 @@ flows:
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
       md-check: {needs: [graph-entry]}
+      shell-check: {needs: [graph-entry]}
   release:
     trigger:
       push:
