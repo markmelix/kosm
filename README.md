@@ -2,8 +2,6 @@
 
 Kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
 
-For an optional service database, see [PostgreSQL bindings](install/postgres.md).
-
 ### Quick start
 
 #### Install the CLI
