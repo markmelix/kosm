@@ -1,4 +1,5 @@
 extends: default
+ignore-from-file: [.gitignore, .prettierignore]
 rules:
   document-start: disable
   line-length: disable
