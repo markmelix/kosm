@@ -24,22 +24,22 @@ spec:
               type: object
               required: [image, port]
               x-kubernetes-validations:
-                - rule: 'has(self.postgres) == has(self.retention)'
+                - rule: "has(self.postgres) == has(self.retention)"
                   message: Set both postgres and retention or neither
-                - rule: '!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)'
+                - rule: "!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)"
                   message: An existing database binding and retention policy cannot change
               properties:
                 postgres:
                   type: string
                   maxLength: 63
-                  pattern: '^[a-z]([a-z0-9-]*[a-z0-9])?$'
+                  pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$"
                 retention:
                   type: string
                   enum: [retain, delete]
                 image:
                   type: string
                   maxLength: 255
-                  pattern: '^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$'
+                  pattern: "^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$"
                 port:
                   type: integer
                   minimum: 1

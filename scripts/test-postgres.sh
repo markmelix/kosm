@@ -9,7 +9,7 @@ export PGPORT
 unset PGSERVICE PGPASSWORD PGHOSTADDR
 initdb -U testadmin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$PGDATA/server.key" -out "$PGDATA/server.crt" -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' 2>/dev/null
-cat > "$PGDATA/pg_hba.conf" <<'HBA'
+cat >"$PGDATA/pg_hba.conf" <<'HBA'
 local all all trust
 hostssl postgres kosm_provisioner 127.0.0.1/32 scram-sha-256
 hostssl sameuser +kosm_apps 127.0.0.1/32 scram-sha-256
@@ -24,7 +24,7 @@ CREATE ROLE kosm_provisioner LOGIN PASSWORD '$test_key';
 SQL
 export KOSM_LOCAL_TEST_CA="$PGDATA/server.crt"
 export KOSM_LOCAL_TEST_CONFIG="$tmp/config.json"
-cat > "$KOSM_LOCAL_TEST_CONFIG" <<JSON
+cat >"$KOSM_LOCAL_TEST_CONFIG" <<JSON
 {"test":{"namespace":"postgres","host":"127.0.0.1","port":$PGPORT,"user":"kosm_provisioner","password":"$test_key","key":"$(openssl rand -hex 32)","caFile":"$KOSM_LOCAL_TEST_CA"}}
 JSON
 go test -count=1 -v ./internal/postgres
