@@ -108,6 +108,11 @@ operations:
     profile: go
     run: just kustomize-check
 
+  python-check:
+    title: Python lint and formatting
+    profile: graph
+    run: just lint-py fmt-py-check
+
   dockerfile-lint:
     title: Dockerfile lint
     profile: graph
@@ -161,6 +166,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
@@ -180,6 +186,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }

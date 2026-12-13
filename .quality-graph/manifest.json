@@ -40,6 +40,14 @@
         },
         {
           "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
           "id": "dockerfile-lint",
           "needs": [
             "graph-entry"
@@ -206,6 +214,14 @@
         },
         {
           "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
           "id": "dockerfile-lint",
           "needs": [
             "graph-entry"
@@ -289,7 +305,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d",
+  "graphDigest": "7adfe35dd0a5c08d2c024a2c94f78546b343251240e9e8cbd52c7e03cb00044f",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -548,6 +564,30 @@
         "run": "just lint-md fmt-md-check"
       },
       "title": "Markdown lint and formatting"
+    },
+    "python-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "python-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-py fmt-py-check"
+      },
+      "title": "Python lint and formatting"
     },
     "release-graph-entry": {
       "diffOnly": false,
