@@ -241,7 +241,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "6016f857db2640d7816a53448e4c35f51d24aeca3d2503d3df1811453a8f14e3",
+  "graphDigest": "1943291c41bfd384676a570c5c1ae17168d09dc22fe80fd9f1aec87e72b5e66d",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -380,6 +380,30 @@
         "run": "just kustomize-check"
       },
       "title": "Kustomize build"
+    },
+    "links": {
+      "diffOnly": false,
+      "env": {},
+      "id": "links",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "links",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just links-check"
+      },
+      "title": "Repository links"
     },
     "lint": {
       "diffOnly": false,
@@ -701,6 +725,32 @@
         },
         {
           "uses": "astral-sh/setup-uv@v10.4.0"
+        }
+      ]
+    },
+    "links": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02",
+          "with": {
+            "tool": "lychee@0.24.2"
+          }
         }
       ]
     },

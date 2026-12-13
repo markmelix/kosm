@@ -31,6 +31,12 @@ profiles:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
+  links:
+    extends: default
+    setup:
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02
+        with:
+          tool: lychee@0.24.2
   release-default:
     runner: ubuntu-latest
     setup:
@@ -96,6 +102,11 @@ operations:
     title: Kustomize build
     profile: go
     run: just kustomize-check
+
+  links:
+    title: Repository links
+    profile: links
+    run: just links-check
 
   release-graph-entry:
     title: Validate quality graph
