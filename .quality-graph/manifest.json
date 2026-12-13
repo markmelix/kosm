@@ -40,6 +40,30 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "dockerfile-lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "dockerfile-lint"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -56,11 +80,19 @@
         },
         {
           "checkpoint": {},
-          "id": "test-race",
+          "id": "fuzz",
           "needs": [
             "graph-entry"
           ],
-          "operation": "test-race"
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
         },
         {
           "checkpoint": {},
@@ -198,6 +230,30 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "dockerfile-lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "dockerfile-lint"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -214,11 +270,19 @@
         },
         {
           "checkpoint": {},
-          "id": "test-race",
+          "id": "fuzz",
           "needs": [
             "graph-entry"
           ],
-          "operation": "test-race"
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
         },
         {
           "checkpoint": {},
@@ -273,7 +337,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "a4557f17562dcb150c0f0fa791df4426cfbfa2d3b7fda6fc888dddfc868b134d",
+  "graphDigest": "f944ad2521e628450d8454d896a28c06cefc6213e8a36512ecbfd9c933982c8e",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -303,6 +367,30 @@
         "run": "just build"
       },
       "title": "Go build"
+    },
+    "dockerfile-lint": {
+      "diffOnly": false,
+      "env": {},
+      "id": "dockerfile-lint",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-dockerfile"
+      },
+      "title": "Dockerfile lint"
     },
     "draft": {
       "diffOnly": false,
@@ -365,6 +453,54 @@
       },
       "title": "Go formatting"
     },
+    "fuzz": {
+      "diffOnly": false,
+      "env": {},
+      "id": "fuzz",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just fuzz"
+      },
+      "title": "Go fuzz build context"
+    },
+    "go-vuln": {
+      "diffOnly": false,
+      "env": {},
+      "id": "go-vuln",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just vuln-check"
+      },
+      "title": "Go vulnerabilities"
+    },
     "graph-entry": {
       "diffOnly": false,
       "env": {},
@@ -388,6 +524,30 @@
         "run": "just qg validate"
       },
       "title": "Validate quality graph"
+    },
+    "integration": {
+      "diffOnly": false,
+      "env": {},
+      "id": "integration",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test-integration"
+      },
+      "title": "Kubernetes integration tests"
     },
     "kustomize": {
       "diffOnly": false,
@@ -484,6 +644,30 @@
         "run": "just lint-md fmt-md-check"
       },
       "title": "Markdown lint and formatting"
+    },
+    "python-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "python-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-py fmt-py-check"
+      },
+      "title": "Python lint and formatting"
     },
     "release-graph-entry": {
       "diffOnly": false,
@@ -641,30 +825,6 @@
       },
       "title": "Go tests"
     },
-    "test-race": {
-      "diffOnly": false,
-      "env": {},
-      "id": "test-race",
-      "policy": {
-        "approvals": {
-          "files": false,
-          "findings": true,
-          "node": false
-        },
-        "blocking": true,
-        "blockingSeverities": [
-          "error"
-        ]
-      },
-      "profile": "go",
-      "result": {
-        "adapter": "exit-code"
-      },
-      "step": {
-        "run": "just test-race"
-      },
-      "title": "Go race detector"
-    },
     "toml-check": {
       "diffOnly": false,
       "env": {},
@@ -756,7 +916,7 @@
         {
           "uses": "actions/setup-go@v7",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]
@@ -880,7 +1040,7 @@
         {
           "uses": "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]

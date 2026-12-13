@@ -24,7 +24,7 @@ profiles:
     setup:
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.10"
+          go-version: "1.26.12"
   node:
     extends: graph
     setup:
@@ -54,7 +54,7 @@ profiles:
     setup:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: "1.26.10"
+          go-version: "1.26.12"
 operations:
   graph-entry:
     title: Validate quality graph
@@ -73,10 +73,15 @@ operations:
     profile: go
     run: &test-command just test
 
-  test-race:
-    title: Go race detector
+  fuzz:
+    title: Go fuzz build context
     profile: go
-    run: just test-race
+    run: just fuzz
+
+  integration:
+    title: Kubernetes integration tests
+    profile: go
+    run: just test-integration
 
   format:
     title: Go formatting
@@ -107,6 +112,21 @@ operations:
     title: Kustomize build
     profile: go
     run: just kustomize-check
+
+  go-vuln:
+    title: Go vulnerabilities
+    profile: go
+    run: just vuln-check
+
+  python-check:
+    title: Python lint and formatting
+    profile: graph
+    run: just lint-py fmt-py-check
+
+  dockerfile-lint:
+    title: Dockerfile lint
+    profile: graph
+    run: just lint-dockerfile
 
   links:
     title: Repository links
@@ -156,9 +176,13 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      go-vuln: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
+      dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
-      test-race: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
+      integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
@@ -174,9 +198,13 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      go-vuln: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
+      dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
-      test-race: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
+      integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
