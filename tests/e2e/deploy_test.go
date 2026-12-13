@@ -34,7 +34,7 @@ name = "hello"
 port = 8080
 `)
 	write(t, "Dockerfile", `FROM busybox:1.37.0
-COPY index.html /www/index.html
+COPY --chown=65532:65532 index.html /www/index.html
 USER 65532:65532
 CMD ["httpd", "-f", "-p", "8080", "-h", "/www"]
 `)
