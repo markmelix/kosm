@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,11 +24,11 @@ type fixture struct {
 }
 
 func TestPreviewRoles(t *testing.T) {
-	t.Parallel()
-	file := os.Getenv("KOSM_LOCAL_TEST_CONFIG")
-	if file == "" {
-		t.Skip("run scripts/test-postgres.sh for a disposable PostgreSQL instance")
+	if os.Getenv("KOSM_TEST_POSTGRES") != "1" {
+		t.Skip("set KOSM_TEST_POSTGRES=1 to run disposable PostgreSQL")
 	}
+	t.Setenv("PGUSER", "testadmin")
+	file := startPostgres(t)
 	cluster := &fixture{
 		miss:     "",
 		test:     t,
@@ -299,12 +298,7 @@ func (cluster *fixture) create(path string, input any) {
 }
 
 func (cluster *fixture) sql(statement string) {
-	cmd := exec.CommandContext(cluster.test.Context(), "psql", "-Xq", "-v", "ON_ERROR_STOP=1")
-	cmd.Stdin = strings.NewReader(statement)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		cluster.test.Fatalf("local SQL: %s", output)
-	}
+	localSQL(cluster.test, statement)
 }
 
 func parse(t *testing.T, dsn string) *url.URL {
@@ -334,7 +328,7 @@ func openDB(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
 	address := parse(t, dsn)
 	params := address.Query()
-	params.Set("sslrootcert", os.Getenv("KOSM_LOCAL_TEST_CA"))
+	params.Set("sslrootcert", filepath.Join(os.Getenv("PGDATA"), "server.crt"))
 	address.RawQuery = params.Encode()
 	connector, err := pq.NewConnector(address.String())
 	if err != nil {

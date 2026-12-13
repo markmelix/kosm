@@ -105,7 +105,7 @@ hostssl sameuser /^kosm_[0-9a-f]{32}$ all scram-sha-256
 host all /^kosm_[0-9a-f]{32}$ all reject
 ```
 
-Before enabling the API, use an isolated CNPG staging installation to test two previews from the workload network. Check writes and reads on each, denial in both directions and denial to `postgres` and unrelated databases. Verify redeploy preserves a row, deletion removes only the disposable database and role, and retained sessions disconnect. Repeat after policy changes. `bash scripts/test-postgres.sh` uses real PostgreSQL but simulates Kubernetes and cannot replace this gate.
+Before enabling the API, use an isolated CNPG staging installation to test two previews from the workload network. Check writes and reads on each, denial in both directions and denial to `postgres` and unrelated databases. Verify redeploy preserves a row, deletion removes only the disposable database and role, and retained sessions disconnect. Repeat after policy changes. For a local check, run `KOSM_TEST_POSTGRES=1 go test -count=1 ./internal/postgres` as a non-root user with PostgreSQL 16+ tools and OpenSSL on `PATH`. The test starts a disposable loopback-only server and simulates Kubernetes. It cannot replace the staging check.
 
 Mount controller-only JSON at `KOSM_POSTGRES_CONFIG`. Set `sameUserIsolationVerified` only after verifying HBA with representative logins. This is operator attestation, not automatic HBA discovery. Use the actual `system_identifier` from `pg_control_system()` as a string. Set API `KOSM_POSTGRES_CLUSTERS` to the comma-separated list of approved names.
 
