@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/markmelix/kosm/internal/api"
+	"github.com/markmelix/kosm/internal/postgres"
 )
 
 const (
@@ -19,7 +20,7 @@ const (
 var errMissingProvider = errors.New("restore PostgreSQL configuration before cleanup")
 
 func (c controller) requiresRegistration(service api.Service) bool {
-	return service.Spec.Postgres != "" && c.validService(service) &&
+	return !service.Spec.PostgresPaused && service.Spec.Postgres != "" && c.validService(service) &&
 		c.postgres.Allows(service.Spec.Postgres) &&
 		api.ValidPostgres(service.Spec.Postgres, service.Spec.Retention) &&
 		!slices.Contains(service.Metadata.Finalizers, databaseFinalizer)
@@ -30,16 +31,18 @@ func (c controller) bind(service api.Service, status *api.Status) (string, strin
 		!c.postgres.Allows(service.Spec.Postgres) {
 		return phaseFailed, "PostgreSQL target is not allowed"
 	}
-	if !status.PostgresReady {
-		ready, err := c.postgres.Ensure(service)
-		if err != nil {
-			return phaseFailed, err.Error()
-		}
-		if !ready {
-			return phaseProgressing, "Waiting for the PostgreSQL database"
-		}
-		status.PostgresReady = true
+	status.PostgresReady = false
+	ready, err := c.postgres.Ensure(service)
+	if postgres.Terminal(err) {
+		return phaseFailed, err.Error()
 	}
+	if err != nil {
+		return phaseProgressing, err.Error()
+	}
+	if !ready {
+		return phaseProgressing, "Waiting for the PostgreSQL database"
+	}
+	status.PostgresReady = true
 
 	return "", ""
 }
@@ -50,14 +53,19 @@ func (c controller) finalize(path string, service api.Service) error {
 	}
 	if !api.ValidPostgres(service.Spec.Postgres, service.Spec.Retention) ||
 		!c.postgres.Allows(service.Spec.Postgres) {
-		return errMissingProvider
+		return c.blocked(path, service, errMissingProvider)
 	}
 	done, err := c.postgres.Remove(service)
 	if err != nil {
-		return fmt.Errorf("retire binding: %w", err)
+		return c.blocked(path, service, err)
 	}
 	if !done {
-		return nil
+		status := service.Status
+		status.Phase = phaseProgressing
+		status.PostgresReady = false
+		status.Message = "Waiting for PostgreSQL cleanup"
+
+		return c.writeStatus(path, service, status)
 	}
 	remaining := slices.DeleteFunc(
 		slices.Clone(service.Metadata.Finalizers),
@@ -65,6 +73,15 @@ func (c controller) finalize(path string, service api.Service) error {
 	)
 
 	return c.setFinalizers(path, service, remaining)
+}
+
+func (c controller) blocked(path string, service api.Service, reason error) error {
+	status := service.Status
+	status.Phase = phaseProgressing
+	status.PostgresReady = false
+	status.Message = "CleanupBlocked: " + reason.Error()
+
+	return errors.Join(reason, c.writeStatus(path, service, status))
 }
 
 func (c controller) setFinalizers(path string, service api.Service, finalizers []string) error {

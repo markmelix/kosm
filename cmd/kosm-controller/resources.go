@@ -86,7 +86,7 @@ func (c controller) deployment(service api.Service) object {
 		},
 		"containers": []object{container},
 	}
-	if service.Spec.Postgres != "" {
+	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
 		secret := c.postgres.SecretName(service)
 
 		container["env"] = []object{

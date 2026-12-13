@@ -20,10 +20,11 @@ trap 'pg_ctl -m fast stop >/dev/null && rm -rf "$tmp"' EXIT
 test_key=$(openssl rand -hex 32)
 psql -Xq -v ON_ERROR_STOP=1 <<SQL
 CREATE ROLE kosm_provisioner LOGIN CREATEROLE PASSWORD '$test_key';
+GRANT EXECUTE ON FUNCTION pg_control_system() TO kosm_provisioner;
 SQL
 export KOSM_LOCAL_TEST_CA="$PGDATA/server.crt"
 export KOSM_LOCAL_TEST_CONFIG="$tmp/config.json"
 cat >"$KOSM_LOCAL_TEST_CONFIG" <<JSON
-{"test":{"namespace":"postgres","host":"127.0.0.1","port":$PGPORT,"user":"kosm_provisioner","password":"$test_key","key":"$(openssl rand -hex 32)","caFile":"$KOSM_LOCAL_TEST_CA"}}
+{"test":{"systemId":"$(psql -XAtc 'SELECT system_identifier FROM pg_control_system()')","sameUserIsolationVerified":true,"namespace":"postgres","host":"127.0.0.1","port":$PGPORT,"user":"kosm_provisioner","password":"$test_key","key":"$(openssl rand -hex 32)","caFile":"$KOSM_LOCAL_TEST_CA"}}
 JSON
 go test -count=1 -v ./internal/postgres

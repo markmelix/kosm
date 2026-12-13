@@ -4,17 +4,21 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -46,6 +50,8 @@ type Provider struct {
 
 type target struct {
 	Namespace string `json:"namespace"`
+	Isolation bool   `json:"sameUserIsolationVerified"`
+	SystemID  string `json:"systemId"`
 
 	Host string `json:"host"`
 	Port uint16 `json:"port"`
@@ -59,6 +65,9 @@ type target struct {
 }
 
 var (
+	errTarget     = errors.New("PostgreSQL target identity changed; restore the original cluster")
+	errOrphan     = errors.New("physical database still exists without its Database resource")
+	errSecret     = errors.New("PostgreSQL Secret ownership or contents do not match")
 	errConfig     = errors.New("invalid PostgreSQL configuration")
 	errIncomplete = errors.New("incomplete PostgreSQL target")
 	errWriter     = errors.New("invalid PostgreSQL writer configuration")
@@ -84,7 +93,7 @@ func Load(file, namespace string, client Client) (*Provider, error) {
 	}
 	for name, cfg := range provider.targets {
 		if !api.ValidPostgres(name, api.Retain) || !api.ValidPostgres(cfg.Namespace, api.Retain) ||
-			cfg.Host == "" ||
+			!cfg.Isolation || cfg.SystemID == "" || cfg.Host == "" ||
 			cfg.Port == 0 ||
 			cfg.User == "" ||
 			cfg.Password == "" ||
@@ -116,45 +125,145 @@ func identity(namespace, uid string) string {
 	return hex.EncodeToString(digest[:16])
 }
 
+func Terminal(err error) bool {
+	return errors.Is(err, errBinding) || errors.Is(err, errTarget) || errors.Is(err, errSecret) ||
+		errors.Is(err, errWriter)
+}
+
+func (provider *Provider) Target(service api.Service) (string, error) {
+	cfg, ok := provider.targets[service.Spec.Postgres]
+	if !ok {
+		return "", errTarget
+	}
+	var cluster struct{ Metadata api.Metadata }
+	path := "/apis/postgresql.cnpg.io/v1/namespaces/" + cfg.Namespace + "/clusters/" + service.Spec.Postgres
+	if provider.client.Do(http.MethodGet, path, "", nil, &cluster) != nil ||
+		cluster.Metadata.UID == "" ||
+		cluster.Metadata.DeletionTimestamp != nil {
+		return "", errInspect
+	}
+
+	return identity(cfg.Namespace, cluster.Metadata.UID+":"+cfg.SystemID), nil
+}
+
 func (provider *Provider) SecretName(service api.Service) string {
 	cfg := provider.targets[service.Spec.Postgres]
 	binding := identity(provider.namespace, service.Metadata.UID)
-	fingerprint := cfg.password("secret:" + binding)
+	user := principalPrefix + binding
+	fingerprint := cfg.password(
+		"secret:" + cfg.dsn(user, user, cfg.password(binding), CAPath) + "\x00" + string(cfg.ca),
+	)
 
 	return "kosm-pg-" + fingerprint[:32]
 }
 
 func (provider *Provider) Ensure(service api.Service) (bool, error) {
-	if !provider.permitted(service) {
-		return false, errBinding
+	err := provider.verify(service)
+	if err != nil {
+		return false, err
 	}
 	cfg := provider.targets[service.Spec.Postgres]
 	binding := identity(provider.namespace, service.Metadata.UID)
 	password := cfg.password(binding)
-	proof, err := verifier(password)
+	user := principalPrefix + binding
+	_, record, err := provider.lookup(cfg, service, binding)
 	if err != nil {
 		return false, err
+	}
+	if record != nil && !record.applied() {
+		return false, nil
+	}
+	if record != nil {
+		_, err = cfg.role(binding, "verify")
+		if err != nil {
+			return false, err
+		}
+		err = cfg.probe(user, password)
+		if err == nil {
+			return provider.publish(service, cfg, user, password)
+		}
+		if !loginRejected(err) {
+			return false, diagnose("probe", err)
+		}
+	}
+	proof, err := verifier(password)
+	if err != nil {
+		return false, errRole
 	}
 	ready, err := cfg.role(binding, proof)
 	if err != nil {
 		return false, err
 	}
-	applied, err := provider.database(cfg, service, binding)
-	if err != nil || !applied || !ready {
-		return false, err
+	if record == nil {
+		return provider.database(cfg, service, binding)
+	}
+	if !ready {
+		return false, nil
+	}
+	err = cfg.probe(user, password)
+	if err != nil {
+		return false, diagnose("login", err)
 	}
 
-	return true, provider.publish(service, cfg, principalPrefix+binding, password)
+	return provider.publish(service, cfg, user, password)
+}
+
+func loginRejected(err error) bool {
+	var problem *pq.Error
+
+	return errors.As(err, &problem) &&
+		(problem.Code == "28P01" || problem.Code == "28000" && strings.Contains(problem.Message, "not permitted to log in"))
+}
+
+func (cfg target) probe(user, password string) error {
+	connector, err := pq.NewConnector(cfg.dsn(user, user, password, cfg.CAFile))
+	if err != nil {
+		return errWriter
+	}
+	conn := sql.OpenDB(connector)
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
+	defer cancel()
+
+	err = conn.PingContext(ctx)
+	if err != nil {
+		return fmt.Errorf("probe: %w", err)
+	}
+
+	return nil
+}
+
+func diagnose(stage string, err error) error {
+	category := "connection"
+	var problem *pq.Error
+	var tlsError *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &problem):
+		category = string(problem.Code)
+	case errors.As(err, &tlsError):
+		category = "tls"
+	case errors.Is(err, context.DeadlineExceeded):
+		category = "timeout"
+	}
+	slog.Warn("PostgreSQL reconciliation", "stage", stage, "category", category)
+
+	return errRole
 }
 
 func (provider *Provider) Remove(service api.Service) (bool, error) {
-	if !provider.permitted(service) {
-		return false, errBinding
+	err := provider.verify(service)
+	if err != nil {
+		return false, err
 	}
 	cfg := provider.targets[service.Spec.Postgres]
 	binding := identity(provider.namespace, service.Metadata.UID)
-	if service.Spec.Retention == api.Retain {
-		return cfg.role(binding, "retain")
+	_, _, err = provider.lookup(cfg, service, binding)
+	if err != nil {
+		return false, err
+	}
+	drained, err := cfg.role(binding, api.Retain)
+	if err != nil || !drained || service.Spec.Retention == api.Retain {
+		return drained, err
 	}
 	gone, err := provider.removeDatabase(cfg, service, binding)
 	if err != nil || !gone {
@@ -162,6 +271,21 @@ func (provider *Provider) Remove(service api.Service) (bool, error) {
 	}
 
 	return cfg.role(binding, "")
+}
+
+func (provider *Provider) verify(service api.Service) error {
+	if !provider.permitted(service) {
+		return errBinding
+	}
+	targetID, err := provider.Target(service)
+	if err != nil {
+		return err
+	}
+	if service.Status.PostgresTarget != targetID {
+		return errTarget
+	}
+
+	return nil
 }
 
 func (provider *Provider) permitted(service api.Service) bool {
@@ -199,12 +323,37 @@ func (cfg target) role(binding, proof string) (bool, error) {
 	defer cancel()
 	transaction, err := record.BeginTx(ctx, nil)
 	if err != nil {
-		return false, errRole
+		return false, diagnose("connect", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
+	var systemID string
+	err = transaction.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").
+		Scan(&systemID)
+	if err != nil {
+		return false, diagnose("identity", err)
+	}
+	if systemID != cfg.SystemID {
+		return false, errTarget
+	}
 	ready, err := reconcileRole(ctx, transaction, principalPrefix+binding, proof)
-	if err != nil || transaction.Commit() != nil {
-		return false, errRole
+	if err != nil {
+		return false, err
+	}
+	err = transaction.Commit()
+	if err != nil {
+		return false, diagnose("commit", err)
+	}
+	if proof == api.Retain {
+		var drained bool
+		err = record.QueryRowContext(ctx, `WITH sessions AS MATERIALIZED (
+ SELECT pid FROM pg_stat_activity WHERE usename=$1
+ ) SELECT count(pg_terminate_backend(pid))=0 FROM sessions`, principalPrefix+binding).
+			Scan(&drained)
+		if err != nil {
+			return false, diagnose("drain", err)
+		}
+
+		return drained, nil
 	}
 
 	return ready, nil
@@ -217,31 +366,51 @@ func reconcileRole(ctx context.Context, transaction *sql.Tx, name, proof string)
 		name,
 	)
 	if err != nil {
-		return false, errRole
+		return false, diagnose("lock", err)
 	}
 	const inspect = `SELECT r.oid IS NOT NULL, d.oid IS NOT NULL,
- (r.oid IS NULL OR EXISTS (SELECT FROM pg_auth_members m WHERE m.roleid=r.oid
- AND m.member=current_user::regrole AND m.admin_option AND pg_has_role(r.oid,'USAGE')))
+ (r.oid IS NULL OR (NOT r.rolsuper AND NOT r.rolcreaterole AND NOT r.rolcreatedb
+ AND NOT r.rolreplication AND NOT r.rolbypassrls
+ AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
+ AND EXISTS (SELECT FROM pg_auth_members m WHERE m.roleid=r.oid
+ AND m.member=current_user::regrole AND m.admin_option AND pg_has_role(r.oid,'USAGE'))))
  AND (d.oid IS NULL OR d.datdba IS NOT DISTINCT FROM r.oid)
  FROM (SELECT $1::text AS principal) p
  LEFT JOIN pg_roles r ON r.rolname=p.principal
  LEFT JOIN pg_database d ON d.datname=p.principal`
 	var exists, created, managed bool
 	err = transaction.QueryRowContext(ctx, inspect, name).Scan(&exists, &created, &managed)
-	if err != nil || !managed {
-		return false, errRole
+	if err != nil {
+		return false, diagnose("inspect", err)
 	}
-	role := pq.QuoteIdentifier(name)
+	if !managed {
+		return false, errBinding
+	}
+
+	return applyRole(ctx, transaction, pq.QuoteIdentifier(name), proof, exists, created)
+}
+
+func applyRole(
+	ctx context.Context,
+	transaction *sql.Tx,
+	role, proof string,
+	exists, created bool,
+) (bool, error) {
 	switch proof {
-	case "retain":
+	case "verify":
+		return true, nil
+	case api.Retain:
 		if !exists {
 			return true, nil
 		}
 
 		return true, execute(ctx, transaction, "ALTER ROLE "+role+" NOLOGIN PASSWORD NULL")
 	case "":
-		if created || !exists {
-			return !created, nil
+		if created {
+			return false, errOrphan
+		}
+		if !exists {
+			return true, nil
 		}
 
 		return true, execute(ctx, transaction, "DROP ROLE "+role)
@@ -271,7 +440,7 @@ func execute(ctx context.Context, transaction *sql.Tx, statements ...string) err
 	for _, statement := range statements {
 		_, err := transaction.ExecContext(ctx, statement)
 		if err != nil {
-			return errRole
+			return diagnose("role", err)
 		}
 	}
 
@@ -280,7 +449,11 @@ func execute(ctx context.Context, transaction *sql.Tx, statements ...string) err
 
 type object = map[string]any
 
-func (provider *Provider) publish(service api.Service, cfg target, user, password string) error {
+func (provider *Provider) publish(
+	service api.Service,
+	cfg target,
+	user, password string,
+) (bool, error) {
 	owner := object{
 		apiVersionKey: api.Version,
 		kindKey:       api.Kind,
@@ -301,18 +474,55 @@ func (provider *Provider) publish(service api.Service, cfg target, user, passwor
 			"ca.crt": cfg.ca,
 		},
 	}
-	err := provider.client.Do(
-		http.MethodPost,
-		"/api/v1/namespaces/"+provider.namespace+"/secrets",
+	base := "/api/v1/namespaces/" + provider.namespace + "/secrets"
+	path := base + "/" + provider.SecretName(service)
+	err := provider.checkSecret(path, owner, secret)
+	if !hasCode(err, http.StatusNotFound) {
+		return err == nil, publishResult(err)
+	}
+	err = provider.client.Do(
+		http.MethodPost, base,
 		"application/json",
 		secret,
 		nil,
 	)
 	if err != nil && !hasCode(err, http.StatusConflict) {
-		return errPublish
+		return false, errPublish
+	}
+
+	err = provider.checkSecret(path, owner, secret)
+
+	return err == nil, publishResult(err)
+}
+
+func (provider *Provider) checkSecret(path string, owner, secret object) error {
+	var actual struct {
+		Metadata struct {
+			OwnerReferences   []object
+			DeletionTimestamp *string
+		}
+		Immutable bool
+		Data      map[string][]byte
+	}
+	err := provider.client.Do(http.MethodGet, path, "", nil, &actual)
+	if err != nil {
+		return fmt.Errorf("read binding: %w", err)
+	}
+	if !actual.Immutable || actual.Metadata.DeletionTimestamp != nil ||
+		!reflect.DeepEqual(actual.Metadata.OwnerReferences, []object{owner}) ||
+		!reflect.DeepEqual(actual.Data, secret["data"]) {
+		return errSecret
 	}
 
 	return nil
+}
+
+func publishResult(err error) error {
+	if err != nil && !errors.Is(err, errSecret) {
+		return errPublish
+	}
+
+	return err
 }
 
 func hasCode(err error, code int) bool {
@@ -331,6 +541,12 @@ type database struct {
 		Applied            bool
 		ObservedGeneration int64
 	}
+}
+
+func (record *database) applied() bool {
+	return record.Metadata.DeletionTimestamp == nil && record.Status.Applied &&
+		record.Metadata.Generation > 0 &&
+		record.Status.ObservedGeneration == record.Metadata.Generation
 }
 
 func (provider *Provider) lookup(
@@ -365,8 +581,7 @@ func (provider *Provider) database(cfg target, service api.Service, binding stri
 		return false, err
 	}
 	if record != nil {
-		return record.Metadata.DeletionTimestamp == nil && record.Status.Applied &&
-			record.Status.ObservedGeneration == record.Metadata.Generation, nil
+		return record.applied(), nil
 	}
 	request := object{
 		apiVersionKey: "postgresql.cnpg.io/v1",

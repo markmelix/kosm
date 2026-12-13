@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/markmelix/kosm/internal/api"
@@ -16,9 +18,17 @@ import (
 
 type object = map[string]any
 
+type bindings interface {
+	Allows(cluster string) bool
+	Target(service api.Service) (string, error)
+	Ensure(service api.Service) (bool, error)
+	Remove(service api.Service) (bool, error)
+	SecretName(service api.Service) string
+}
+
 type controller struct {
-	postgres            *postgres.Provider
-	client              *kube.Client
+	postgres            bindings
+	client              postgres.Client
 	namespace           string
 	domain              string
 	ingressClass        string
@@ -53,28 +63,85 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("Reconciling services in %s", c.namespace)
+	retries := map[string]retry{}
 	for {
-		if err := c.sync(); err != nil {
+		err := c.sync(retries)
+		if err != nil {
 			log.Print(err)
 		}
 		time.Sleep(3 * time.Second)
 	}
 }
 
-func (c controller) sync() error {
+type retry struct {
+	version string
+	after   time.Time
+	delay   time.Duration
+}
+
+func (r retry) next(service api.Service) retry {
+	const ceiling = 12 * time.Second
+	const initial = 3 * time.Second
+	delay := initial
+	if r.version == service.Metadata.ResourceVersion {
+		delay = min(ceiling, r.delay+r.delay)
+	}
+
+	return retry{
+		version: service.Metadata.ResourceVersion,
+		after:   time.Now().Add(delay),
+		delay:   delay,
+	}
+}
+
+func (c controller) sync(retries map[string]retry) error {
 	path := "/apis/" + api.Version + "/namespaces/" + c.namespace + "/" + api.Resource
 	var list struct{ Items []api.Service }
 	if err := c.client.Do(http.MethodGet, path, "", nil, &list); err != nil {
 		return err
 	}
 
+	pending := map[string]retry{}
+	var jobs sync.WaitGroup
+	const workers = 4
+	slots := make(chan struct{}, workers)
 	for _, service := range list.Items {
-		if err := c.reconcile(path, service); err != nil {
-			log.Printf("%s: %v", service.Metadata.Name, err)
+		if service.Spec.Postgres == "" {
+			c.run(path, service)
+			continue
 		}
+		uid := service.Metadata.UID
+		if service.Status.Phase == phaseProgressing && !service.Status.PostgresReady &&
+			!service.Spec.PostgresPaused {
+			previous := retries[uid]
+			if previous.version == service.Metadata.ResourceVersion &&
+				time.Now().Before(previous.after) {
+				pending[uid] = previous
+
+				continue
+			}
+			pending[uid] = previous.next(service)
+		}
+		jobs.Add(1)
+		go func() {
+			defer jobs.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			c.run(path, service)
+		}()
 	}
+	jobs.Wait()
+	clear(retries)
+	maps.Copy(retries, pending)
 
 	return nil
+}
+
+func (c controller) run(path string, service api.Service) {
+	err := c.reconcile(path, service)
+	if err != nil {
+		log.Printf("%s: %v", service.Metadata.Name, err)
+	}
 }
 
 func (c controller) reconcile(path string, service api.Service) error {
@@ -82,12 +149,25 @@ func (c controller) reconcile(path string, service api.Service) error {
 		return c.finalize(path, service)
 	}
 	if c.requiresRegistration(service) {
+		if service.Status.PostgresTarget == "" {
+			status := service.Status
+			status.Phase = phaseProgressing
+			status.Message = "Verifying PostgreSQL target"
+			targetID, err := c.postgres.Target(service)
+			if err != nil {
+				status.Message = err.Error()
+			}
+			status.PostgresTarget = targetID
+
+			return c.writeStatus(path, service, status)
+		}
 		finalizers := append(slices.Clone(service.Metadata.Finalizers), databaseFinalizer)
 
 		return c.setFinalizers(path, service, finalizers)
 	}
 	status := service.Status
 	status.ObservedGeneration = service.Metadata.Generation
+	status.PostgresReady = false
 
 	scheme := "http"
 	if c.certificateName("") != "" {
@@ -102,7 +182,12 @@ func (c controller) reconcile(path string, service api.Service) error {
 		status.Current = &service.Spec
 	}
 
-	if status.PostgresReady == service.Status.PostgresReady &&
+	return c.writeStatus(path, service, status)
+}
+
+func (c controller) writeStatus(path string, service api.Service, status api.Status) error {
+	if status.PostgresTarget == service.Status.PostgresTarget &&
+		status.PostgresReady == service.Status.PostgresReady &&
 		status.Phase == service.Status.Phase &&
 		status.Message == service.Status.Message &&
 		status.ObservedGeneration == service.Status.ObservedGeneration &&
@@ -142,7 +227,7 @@ func (c controller) rollout(
 		return "Failed", "Service name or image does not match the platform policy"
 	}
 
-	if service.Spec.Postgres != "" {
+	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
 		phase, message := c.bind(service, status)
 		if phase != "" {
 			return phase, message

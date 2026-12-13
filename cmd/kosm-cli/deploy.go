@@ -41,10 +41,11 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 
 	metadata := api.Metadata{Name: name}
 	spec := api.Spec{
-		Postgres:  c.manifest.Postgres.Cluster,
-		Retention: c.manifest.Postgres.Retention,
-		Image:     image,
-		Port:      c.manifest.Service.Port,
+		PostgresPaused: false,
+		Postgres:       c.manifest.Postgres.Cluster,
+		Retention:      c.manifest.Postgres.Retention,
+		Image:          image,
+		Port:           c.manifest.Service.Port,
 	}
 	return c.applyAndWait(ctx, metadata, spec, timeout)
 }
@@ -177,11 +178,18 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 		Name:            service.Metadata.Name,
 		ResourceVersion: service.Metadata.ResourceVersion,
 	}
-	rollback := *target
-	rollback.Postgres = service.Spec.Postgres
-	rollback.Retention = service.Spec.Retention
 
-	return c.applyAndWait(ctx, metadata, rollback, timeout)
+	return c.applyAndWait(ctx, metadata, rollbackSpec(*target, service.Spec), timeout)
+}
+
+func rollbackSpec(target, current api.Spec) api.Spec {
+	rollback := target
+	rollback.PostgresPaused = rollback.PostgresPaused ||
+		(target.Postgres == "" && current.Postgres != "")
+	rollback.Postgres = current.Postgres
+	rollback.Retention = current.Retention
+
+	return rollback
 }
 
 func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration) error {

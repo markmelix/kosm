@@ -30,14 +30,16 @@ type Service struct {
 }
 
 type Spec struct {
-	Postgres  string `json:"postgres,omitempty"`
-	Retention string `json:"retention,omitempty"`
-	Image     string `json:"image"`
-	Port      int    `json:"port"`
+	PostgresPaused bool   `json:"postgresPaused,omitempty"`
+	Postgres       string `json:"postgres,omitempty"`
+	Retention      string `json:"retention,omitempty"`
+	Image          string `json:"image"`
+	Port           int    `json:"port"`
 }
 
 type Status struct {
-	PostgresReady      bool   `json:"postgresReady,omitempty"`
+	PostgresReady      bool   `json:"postgresReady"`
+	PostgresTarget     string `json:"postgresTarget,omitempty"`
 	ObservedGeneration int64  `json:"observedGeneration"`
 	Phase              string `json:"phase"`
 	Message            string `json:"message"`
