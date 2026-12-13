@@ -1,0 +1,8 @@
+include = ["*.py", "*.pyi"]
+
+[lint]
+select = ["ALL"]
+ignore = ["COM812", "D203", "D213"]
+
+[lint.per-file-ignores]
+"scripts/release-notes.py" = ["CPY001", "INP001"]

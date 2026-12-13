@@ -103,6 +103,11 @@ operations:
     profile: go
     run: just kustomize-check
 
+  python-check:
+    title: Python lint and formatting
+    profile: graph
+    run: just lint-py fmt-py-check
+
   links:
     title: Repository links
     profile: links
@@ -151,6 +156,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
@@ -168,6 +174,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
