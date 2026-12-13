@@ -31,15 +31,42 @@ lint:
 test:
     go test ./...
 
-fmt: fmt-go fmt-toml
+fmt: fmt-go fmt-shell fmt-md fmt-yaml fmt-toml
 
 fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check: fmt-go-check fmt-toml-check
+fmt-check: fmt-go-check fmt-shell-check fmt-md-check fmt-yaml-check fmt-toml-check
 
 fmt-go-check:
     {{golangci}} fmt --diff ./...
+
+lint-shell:
+    git ls-files -co --exclude-standard -z -- '*.sh' | xargs -0 -r uvx --from shellcheck-py==0.11.0.1 shellcheck
+
+fmt-shell:
+    uvx --from shfmt-py==4.3.0 shfmt -i 2 -ci -w .
+
+fmt-shell-check:
+    uvx --from shfmt-py==4.3.0 shfmt -i 2 -ci -d .
+
+lint-md:
+    npx --yes markdownlint-cli@0.50.1 --dot --ignore-path .gitignore "**/*.md"
+
+fmt-md:
+    npx --yes prettier@3.10.2 --write "**/*.md"
+
+fmt-md-check:
+    npx --yes prettier@3.10.2 --check "**/*.md"
+
+lint-yaml:
+    uvx yamllint==1.38.0 .
+
+fmt-yaml:
+    npx --yes prettier@3.10.2 --write "**/*.{yaml,yml}"
+
+fmt-yaml-check:
+    npx --yes prettier@3.10.2 --check "**/*.{yaml,yml}"
 
 lint-toml:
     uvx taplo==0.9.3 lint
