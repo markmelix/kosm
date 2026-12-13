@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,7 +64,7 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
   build:
     name: Go build
     runs-on: ubuntu-latest
@@ -94,7 +94,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,7 +122,7 @@ jobs:
       QG_OPERATION_ID: build
       QG_NODE_ID: build
       QG_NODE_TITLE: Go build
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
   lint:
     name: Go lint
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,7 +180,7 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -210,7 +210,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -238,7 +238,7 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
   format:
     name: Go formatting
     runs-on: ubuntu-latest
@@ -268,7 +268,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -296,7 +296,7 @@ jobs:
       QG_OPERATION_ID: format
       QG_NODE_ID: format
       QG_NODE_TITLE: Go formatting
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
   yaml-check:
     name: YAML lint and formatting
     runs-on: ubuntu-latest
@@ -327,7 +327,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -355,4 +355,119 @@ jobs:
       QG_OPERATION_ID: yaml-check
       QG_NODE_ID: yaml-check
       QG_NODE_TITLE: YAML lint and formatting
-      QG_GRAPH_DIGEST: 3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
+  md-check:
+    name: Markdown lint and formatting
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: just lint-md fmt-md-check
+        name: Run Markdown lint and formatting
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Markdown lint and formatting result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
+        with:
+          operation: collect
+          node-id: md-check
+          title: Markdown lint and formatting
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+          flow-id: review
+          operation-id: md-check
+          presentation: github-pr
+      - name: Upload Markdown lint and formatting result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-md-check-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/md-check.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Markdown lint and formatting result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+    needs:
+      - graph-entry
+    env:
+      QG_FLOW_ID: review
+      QG_OPERATION_ID: md-check
+      QG_NODE_ID: md-check
+      QG_NODE_TITLE: Markdown lint and formatting
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
+  shell-check:
+    name: Shell lint and formatting
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: just lint-shell fmt-shell-check
+        name: Run Shell lint and formatting
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Shell lint and formatting result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
+        with:
+          operation: collect
+          node-id: shell-check
+          title: Shell lint and formatting
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+          flow-id: review
+          operation-id: shell-check
+          presentation: github-pr
+      - name: Upload Shell lint and formatting result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-shell-check-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/shell-check.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Shell lint and formatting result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+    needs:
+      - graph-entry
+    env:
+      QG_FLOW_ID: review
+      QG_OPERATION_ID: shell-check
+      QG_NODE_ID: shell-check
+      QG_NODE_TITLE: Shell lint and formatting
+      QG_GRAPH_DIGEST: 219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be

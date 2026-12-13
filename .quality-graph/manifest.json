@@ -61,6 +61,22 @@
             "graph-entry"
           ],
           "operation": "yaml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "none",
@@ -171,13 +187,29 @@
             "graph-entry"
           ],
           "operation": "yaml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121",
+  "graphDigest": "219ba7cceb711658c3fa6674ba593e70a908a3c036c6a5841f79a65f7a52e9be",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -317,6 +349,30 @@
       },
       "title": "Go lint"
     },
+    "md-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "md-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "node",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-md fmt-md-check"
+      },
+      "title": "Markdown lint and formatting"
+    },
     "release-graph-entry": {
       "diffOnly": false,
       "env": {},
@@ -424,6 +480,30 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "shell-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "shell-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-shell fmt-shell-check"
+      },
+      "title": "Shell lint and formatting"
     },
     "test": {
       "diffOnly": false,

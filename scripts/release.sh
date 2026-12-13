@@ -26,7 +26,9 @@ main() {
     prepare) prepare_assets "$value" ;;
     draft) publish_draft "$value" ;;
     changes) release_changes "$value" ;;
-    *) echo "Unknown release command: $command" >&2; return 1 ;;
+    *)
+      echo "Unknown release command: $command" >&2; return 1
+      ;;
   esac
 }
 
@@ -133,7 +135,7 @@ previous_tag() {
       printf '%s\n' "$candidate"
       return
     fi
-  done <<< "$tags"
+  done <<<"$tags"
 }
 
 release_changes() {
@@ -159,7 +161,7 @@ prepare_assets() {
 
   commit=$(git rev-parse "refs/tags/$version^{commit}")
   if [[ $(git rev-parse HEAD) != "$commit" ]] ||
-      ! git merge-base --is-ancestor "$commit" origin/main; then
+    ! git merge-base --is-ancestor "$commit" origin/main; then
     echo 'The release must build the tagged commit from main.' >&2
     return 1
   fi
@@ -172,7 +174,7 @@ prepare_assets() {
   done
 
   (cd dist && sha256sum "kosm-$version-"{linux,darwin}-*.tar.gz \
-    "kosm-$version-windows-"*.zip > SHA256SUMS)
+    "kosm-$version-windows-"*.zip >SHA256SUMS)
 }
 
 archive_cli() {
@@ -202,13 +204,13 @@ publish_draft() {
   local release url
 
   if release=$(gh release view "$version" --json isDraft,url 2>/dev/null); then
-    if [[ $(jq -r .isDraft <<< "$release") != true ]]; then
+    if [[ $(jq -r .isDraft <<<"$release") != true ]]; then
       echo "Release $version is already published." >&2
       return 1
     fi
-    url=$(jq -er .url <<< "$release")
+    url=$(jq -er .url <<<"$release")
   else
-    python3 scripts/release-notes.py "$version" --generate > dist/notes.md
+    python3 scripts/release-notes.py "$version" --generate >dist/notes.md
     url=$(gh release create "$version" --draft --verify-tag \
       --title "kosm $version" --notes-file dist/notes.md)
   fi
@@ -216,7 +218,7 @@ publish_draft() {
   gh release upload "$version" \
     "dist/kosm-$version-"{linux,darwin}-*.tar.gz \
     "dist/kosm-$version-windows-"*.zip dist/SHA256SUMS --clobber
-  printf 'Review and publish the [draft release](%s).\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+  printf 'Review and publish the [draft release](%s).\n' "$url" >>"$GITHUB_STEP_SUMMARY"
 }
 
 main "$@"

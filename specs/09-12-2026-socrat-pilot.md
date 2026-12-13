@@ -173,10 +173,10 @@ successfully.
 
 The cluster integration references two Secrets in `kosm-test`:
 
-| Secret | Consumer | Scope |
-| --- | --- | --- |
-| `kosm-harbor-build` | Kosm API and its BuildKit client | Pull and push in `kosm` |
-| `kosm-harbor-pull` | Kubernetes image pulls for Kosm and its workloads | Pull in `kosm` |
+| Secret              | Consumer                                          | Scope                   |
+| ------------------- | ------------------------------------------------- | ----------------------- |
+| `kosm-harbor-build` | Kosm API and its BuildKit client                  | Pull and push in `kosm` |
+| `kosm-harbor-pull`  | Kubernetes image pulls for Kosm and its workloads | Pull in `kosm`          |
 
 One pull/push robot can technically serve both paths. The two-secret design
 separates write authority from runtime pulls. Harbor project access lets a
@@ -329,13 +329,13 @@ Sources: [Socrat public DNS runbook](https://github.com/alchemmist/homelab/blob/
 
 ### 13. Review and implementation state
 
-| Change | State at this snapshot |
-| --- | --- |
-| [Kosm issue #2](https://github.com/markmelix/kosm/issues/2) | Tracks the basic prototype and live test application |
-| [Kosm PR #3](https://github.com/markmelix/kosm/pull/3) | Merged, CLI, controller, CRD and initial installation |
-| [Kosm PR #4](https://github.com/markmelix/kosm/pull/4) | Merged, Harbor image publication workflow |
-| [Kosm PR #5](https://github.com/markmelix/kosm/pull/5) | Merged, Authentik API and remote BuildKit deployment |
-| [Kosm PR #6](https://github.com/markmelix/kosm/pull/6) | Merged, shared wildcard certificate support |
+| Change                                                            | State at this snapshot                                            |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [Kosm issue #2](https://github.com/markmelix/kosm/issues/2)       | Tracks the basic prototype and live test application              |
+| [Kosm PR #3](https://github.com/markmelix/kosm/pull/3)            | Merged, CLI, controller, CRD and initial installation             |
+| [Kosm PR #4](https://github.com/markmelix/kosm/pull/4)            | Merged, Harbor image publication workflow                         |
+| [Kosm PR #5](https://github.com/markmelix/kosm/pull/5)            | Merged, Authentik API and remote BuildKit deployment              |
+| [Kosm PR #6](https://github.com/markmelix/kosm/pull/6)            | Merged, shared wildcard certificate support                       |
 | [Homelab PR #915](https://github.com/alchemmist/homelab/pull/915) | Open, changes requested, staged installation and wildcard routing |
 
 Homelab #915's reviewed head at this snapshot is `8436572a`. All 31 executed
