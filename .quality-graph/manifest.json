@@ -48,6 +48,22 @@
         },
         {
           "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "dockerfile-lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "dockerfile-lint"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -61,6 +77,22 @@
             "graph-entry"
           ],
           "operation": "test"
+        },
+        {
+          "checkpoint": {},
+          "id": "fuzz",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
         },
         {
           "checkpoint": {},
@@ -206,6 +238,22 @@
         },
         {
           "checkpoint": {},
+          "id": "python-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "python-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "dockerfile-lint",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "dockerfile-lint"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -219,6 +267,22 @@
             "graph-entry"
           ],
           "operation": "test"
+        },
+        {
+          "checkpoint": {},
+          "id": "fuzz",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
         },
         {
           "checkpoint": {},
@@ -273,7 +337,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "0564f9a6af0303b332f1ace42c5c0fc357efe35b437a0da3a560a1dad39c148f",
+  "graphDigest": "f944ad2521e628450d8454d896a28c06cefc6213e8a36512ecbfd9c933982c8e",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -303,6 +367,30 @@
         "run": "just build"
       },
       "title": "Go build"
+    },
+    "dockerfile-lint": {
+      "diffOnly": false,
+      "env": {},
+      "id": "dockerfile-lint",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-dockerfile"
+      },
+      "title": "Dockerfile lint"
     },
     "draft": {
       "diffOnly": false,
@@ -365,6 +453,30 @@
       },
       "title": "Go formatting"
     },
+    "fuzz": {
+      "diffOnly": false,
+      "env": {},
+      "id": "fuzz",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just fuzz"
+      },
+      "title": "Go fuzz build context"
+    },
     "go-vuln": {
       "diffOnly": false,
       "env": {},
@@ -412,6 +524,30 @@
         "run": "just qg validate"
       },
       "title": "Validate quality graph"
+    },
+    "integration": {
+      "diffOnly": false,
+      "env": {},
+      "id": "integration",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test-integration"
+      },
+      "title": "Kubernetes integration tests"
     },
     "kustomize": {
       "diffOnly": false,
@@ -508,6 +644,30 @@
         "run": "just lint-md fmt-md-check"
       },
       "title": "Markdown lint and formatting"
+    },
+    "python-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "python-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-py fmt-py-check"
+      },
+      "title": "Python lint and formatting"
     },
     "release-graph-entry": {
       "diffOnly": false,

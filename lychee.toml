@@ -16,6 +16,7 @@ hidden = true
 exclude_all_private = true
 exclude_path = ['(^|/)\.git(/|$)', '(^|/)lychee\.toml$']
 exclude = [
+  '^https://dex:5556/?$',
   '^https://kosm\.apps\.socrat\.alchemmist\.xyz/?$',
   '^https://kubernetes\.default\.svc/',
   '^https://github\.com/(\$%7BGITHUB_REPOSITORY%7D\.git|%7Brepository%7D/commit/%7Bcommit%7D)$',

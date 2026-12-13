@@ -5,6 +5,13 @@ import (
 	"net/http"
 
 	"github.com/markmelix/kosm/internal/api"
+	"github.com/markmelix/kosm/internal/postgres"
+)
+
+const (
+	portKey  = "port"
+	httpPort = "http"
+	pathKey  = "path"
 )
 
 type condition struct {
@@ -57,26 +64,49 @@ func (c controller) apply(
 
 func (c controller) deployment(service api.Service) object {
 	labels := object{api.OwnerLabel: service.Metadata.UID}
+	container := object{
+		"name":           "app",
+		"image":          service.Spec.Image,
+		"ports":          []object{{"name": httpPort, "containerPort": service.Spec.Port}},
+		"readinessProbe": object{"httpGet": object{pathKey: "/", portKey: httpPort}},
+		"securityContext": object{
+			"allowPrivilegeEscalation": false,
+			"capabilities":             object{"drop": []string{"ALL"}},
+		},
+		"resources": object{
+			"requests": object{"cpu": "25m", "memory": "32Mi"},
+			"limits":   object{"memory": "128Mi"},
+		},
+	}
 	pod := object{
 		"automountServiceAccountToken": false,
 		"securityContext": object{
 			"runAsNonRoot":   true,
 			"seccompProfile": object{"type": "RuntimeDefault"},
 		},
-		"containers": []object{{
-			"name":           "app",
-			"image":          service.Spec.Image,
-			"ports":          []object{{"name": "http", "containerPort": service.Spec.Port}},
-			"readinessProbe": object{"httpGet": object{"path": "/", "port": "http"}},
-			"securityContext": object{
-				"allowPrivilegeEscalation": false,
-				"capabilities":             object{"drop": []string{"ALL"}},
+		"containers": []object{container},
+	}
+	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
+		secret := c.postgres.SecretName(service)
+
+		container["env"] = []object{
+			{
+				"name":      postgres.DSNKey,
+				"valueFrom": object{"secretKeyRef": object{"name": secret, "key": postgres.DSNKey}},
 			},
-			"resources": object{
-				"requests": object{"cpu": "25m", "memory": "32Mi"},
-				"limits":   object{"memory": "128Mi"},
+		}
+		container["volumeMounts"] = []object{
+			{"name": "pg-ca", "mountPath": "/var/run/kosm/postgres", "readOnly": true},
+		}
+		pod["volumes"] = []object{
+			{
+				"name": "pg-ca",
+				"secret": object{
+					"secretName": secret,
+					"items":      []object{{"key": "ca.crt", pathKey: "ca.crt"}},
+				},
 			},
-		}},
+		}
 	}
 	if c.pullSecret != "" {
 		pod["imagePullSecrets"] = []object{{"name": c.pullSecret}}

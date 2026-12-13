@@ -26,6 +26,18 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	spec := api.Spec{
+		PostgresPaused: false,
+		Image:          "",
+		Port:           port,
+		Postgres:       r.URL.Query().Get("postgres"),
+		Retention:      r.URL.Query().Get("retention"),
+	}
+	if !s.allowed(spec) {
+		http.Error(w, "Invalid or unavailable PostgreSQL target", http.StatusBadRequest)
+
+		return
+	}
 	select {
 	case s.builds <- struct{}{}:
 		defer func() { <-s.builds }()
@@ -73,7 +85,8 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.apply(w, r, api.ReleaseRequest{Spec: api.Spec{Image: image, Port: port}})
+	spec.Image = image
+	s.apply(w, r, api.ReleaseRequest{Spec: spec, ResourceVersion: ""})
 }
 
 func (s server) buildImage(ctx context.Context, dir, source, repository string) (string, error) {

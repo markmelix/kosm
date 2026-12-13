@@ -118,7 +118,12 @@ func (c cli) remoteBuild(ctx context.Context) (api.Service, error) {
 	}
 
 	fmt.Printf("Building %s remotely\n", c.manifest.Service.Name)
-	path := c.remotePath() + "/build?port=" + strconv.Itoa(c.manifest.Service.Port)
+	query := url.Values{"port": {strconv.Itoa(c.manifest.Service.Port)}}
+	if pg := c.manifest.Postgres; pg.Enabled {
+		query.Set("postgres", pg.Cluster)
+		query.Set("retention", pg.Retention)
+	}
+	path := c.remotePath() + "/build?" + query.Encode()
 	body, err := c.remote.request(ctx, http.MethodPost, path, "application/x-tar", contextFile)
 	if err != nil {
 		return api.Service{}, err

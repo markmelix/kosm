@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kosm-controller
+  namespace: kosm-test
+spec:
+  template:
+    spec:
+      imagePullSecrets: null
+      containers:
+        - name: controller
+          image: kosm-test/controller:local
+          imagePullPolicy: Never
+          env:
+            - name: KOSM_DOMAIN
+              value: apps.kosm.test
+            - name: KOSM_ISSUER
+              value: ""
+            - name: KOSM_PULL_SECRET
+              value: ""
+            - name: KOSM_IMAGE_PREFIX
+              value: localhost:5000/kosm

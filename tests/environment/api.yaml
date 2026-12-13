@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kosm-api
+  namespace: kosm-test
+spec:
+  template:
+    spec:
+      imagePullSecrets: null
+      containers:
+        - name: api
+          image: kosm-test/api:local
+          imagePullPolicy: Never
+          env:
+            - name: KOSM_IMAGE_PREFIX
+              value: localhost:5000/kosm
+            - name: KOSM_OIDC_ISSUER
+              value: https://dex:5556
+            - name: SSL_CERT_FILE
+              value: /buildkit-tls/ca.crt

@@ -13,11 +13,12 @@ const (
 )
 
 type Metadata struct {
-	Name              string  `json:"name"`
-	UID               string  `json:"uid,omitempty"`
-	Generation        int64   `json:"generation,omitempty"`
-	ResourceVersion   string  `json:"resourceVersion,omitempty"`
-	DeletionTimestamp *string `json:"deletionTimestamp,omitempty"`
+	Name              string   `json:"name"`
+	UID               string   `json:"uid,omitempty"`
+	Generation        int64    `json:"generation,omitempty"`
+	ResourceVersion   string   `json:"resourceVersion,omitempty"`
+	Finalizers        []string `json:"finalizers,omitempty"`
+	DeletionTimestamp *string  `json:"deletionTimestamp,omitempty"`
 }
 
 type Service struct {
@@ -29,11 +30,17 @@ type Service struct {
 }
 
 type Spec struct {
-	Image string `json:"image"`
-	Port  int    `json:"port"`
+	PostgresPaused bool   `json:"postgresPaused"`
+	Postgres       string `json:"postgres,omitempty"`
+	Retention      string `json:"retention,omitempty"`
+	Image          string `json:"image"`
+	Port           int    `json:"port"`
 }
 
 type Status struct {
+	PostgresBound      bool   `json:"postgresBound,omitempty"`
+	PostgresReady      bool   `json:"postgresReady"`
+	PostgresTarget     string `json:"postgresTarget,omitempty"`
 	ObservedGeneration int64  `json:"observedGeneration"`
 	Phase              string `json:"phase"`
 	Message            string `json:"message"`
@@ -59,3 +66,15 @@ var (
 	namePattern   = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
 	digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 )
+
+const Retain = "retain"
+
+var clusterName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+func ValidPostgres(cluster, retention string) bool {
+	if cluster == "" {
+		return retention == ""
+	}
+
+	return clusterName.MatchString(cluster) && (retention == Retain || retention == "delete")
+}

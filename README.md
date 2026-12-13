@@ -53,7 +53,15 @@ TOML checks use uv to run a pinned version of Taplo.
 
 Run `just vuln-check` to scan all Go packages for reachable vulnerabilities using the Go vulnerability database. The scan requires network access.
 
+Run `just fuzz` for a 15-second native Go fuzz test of build context extraction. `just test` also runs the seed cases.
+
+Run `just lint-py` for strict Ruff linting and `just fmt-py-check` for a read-only Python format check. `just fmt` also formats Python.
+
+With uv installed, use `just lint-dockerfile` to lint `Dockerfile` and `Dockerfile.api` with Hadolint. No project images are built.
+
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
+
+Run `just test-integration` for the [isolated Kubernetes integration suite](tests/README.md).
 
 Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.
 
@@ -82,3 +90,57 @@ oldest first and use PR titles where available.
 ### License
 
 Kosm is licensed under [Apache License 2.0](LICENSE).
+
+### Optional PostgreSQL provider
+
+Request one database in `kosm.toml`. The app receives `KOSM_POSTGRES_DSN` with `sslmode=verify-full` and a mounted CA. Omit `retention` to retain data by default.
+
+```toml
+[postgres]
+enabled = true
+cluster = "preview-db"
+retention = "delete"
+```
+
+#### Operator prerequisites
+
+Provisioning is off by default. Use a dedicated CloudNativePG cluster with PostgreSQL 16+ and one trusted project per workload namespace. The controller login needs `CREATEROLE`, inherited membership in its generated roles and permission to execute `pg_control_system()` in `postgres`. These are cluster-wide responsibilities. Do not grant them on a shared production cluster without a separate privilege review. Never use a superuser.
+
+In addition to the base controller Role, grant `patch` on `kosmservices` and `get,create` on Secrets in the workload namespace. Secret reads can expose unrelated credentials: isolate that namespace. In the provider namespace grant `get` on the selected CNPG Cluster and `get,create,delete` on CNPG Databases. Restrict resource writes with admission policy. Do not grant Cluster writes.
+
+Reserve the generated role names and put these HBA rules before broader client rules, restricting source networks with network policies. Require TLS for the provisioner as well. Allow controller and workload connections to the writer. Verify its DNS name against the server certificate.
+
+```text
+hostssl sameuser /^kosm_[0-9a-f]{32}$ all scram-sha-256
+host all /^kosm_[0-9a-f]{32}$ all reject
+```
+
+Before enabling the API, use an isolated CNPG staging installation to test two previews from the workload network. Check writes and reads on each, denial in both directions and denial to `postgres` and unrelated databases. Verify redeploy preserves a row, deletion removes only the disposable database and role, and retained sessions disconnect. Repeat after policy changes. For a local check, run `KOSM_TEST_POSTGRES=1 go test -count=1 ./internal/postgres` as a non-root user with PostgreSQL 16+ tools and OpenSSL on `PATH`. The test starts a disposable loopback-only server and simulates Kubernetes. It cannot replace the staging check.
+
+Mount controller-only JSON at `KOSM_POSTGRES_CONFIG`. Set `sameUserIsolationVerified` only after verifying HBA with representative logins. This is operator attestation, not automatic HBA discovery. Use the actual `system_identifier` from `pg_control_system()` as a string. Set API `KOSM_POSTGRES_CLUSTERS` to the comma-separated list of approved names.
+
+```json
+{
+  "preview-db": {
+    "namespace": "databases",
+    "host": "preview-db-rw.databases.svc",
+    "port": 5432,
+    "systemId": "<system identifier>",
+    "sameUserIsolationVerified": true,
+    "caFile": "/etc/kosm/ca.crt",
+    "user": "kosm_provisioner",
+    "password": "<from the secret manager>",
+    "key": "<independent random 32-byte key encoded as hex>"
+  }
+}
+```
+
+#### Rotation and recovery
+
+The controller verifies the writer identity before pinning the target. For an unchanged healthy service it checks Kubernetes resources every poll and rechecks SQL login and ownership every three minutes. Each target has at most four provisioner connections. If a previously bound retained Database resource disappears, restore the original data and resource before resuming; the controller will not create an empty replacement.
+
+Back up the derivation key securely. Restart the controller with updated configuration, avoiding overlapping controllers. For CA rotation, distribute an overlapping trust bundle before changing the server certificate. A DSN or CA change creates a new immutable Secret and rolls the Deployment. Changing the key resets passwords; schedule downtime because old pods may lose access before the rollout finishes. Old Secrets remain until service deletion.
+
+Rollback to an image without PostgreSQL pauses provisioning and omits the binding from the pod. It does not delete data. Redeploy with the same cluster and retention to resume. On destroy, `retain` disables login and drains sessions but leaves the database and owner for operator recovery. A new service gets a fresh identity. `delete` also requests CNPG deletion before dropping the role.
+
+For `CleanupBlocked`, inspect the service status and restore the original Cluster UID, writer, system identifier and permissions. If a physical database outlives its Database resource, verify ownership and backups before restoring the matching CNPG resource for reconciliation. Never clear the finalizer just to unblock deletion.
