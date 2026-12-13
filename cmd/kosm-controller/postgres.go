@@ -19,6 +19,14 @@ const (
 
 var errMissingProvider = errors.New("restore PostgreSQL configuration before cleanup")
 
+type bindings interface {
+	Allows(cluster string) bool
+	Target(service api.Service) (string, error)
+	Ensure(service api.Service) (bool, error)
+	Remove(service api.Service) (bool, error)
+	SecretName(service api.Service) string
+}
+
 func (c controller) requiresRegistration(service api.Service) bool {
 	return !service.Spec.PostgresPaused && service.Spec.Postgres != "" && c.validService(service) &&
 		c.postgres.Allows(service.Spec.Postgres) &&

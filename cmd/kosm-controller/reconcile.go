@@ -1,0 +1,183 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"reflect"
+
+	"github.com/markmelix/kosm/internal/api"
+	"github.com/markmelix/kosm/internal/kube"
+)
+
+const (
+	phaseReady = "Ready"
+	httpScheme = "http"
+)
+
+func (c controller) reconcile(path string, service api.Service) error {
+	if service.Metadata.DeletionTimestamp != nil {
+		return c.finalize(path, service)
+	}
+	if c.requiresRegistration(service) {
+		return c.register(path, service)
+	}
+	status := service.Status
+	status.ObservedGeneration = service.Metadata.Generation
+	status.PostgresReady = false
+
+	scheme := httpScheme
+	if c.certificateName("") != "" {
+		scheme = "https"
+	}
+	host := service.Metadata.Name + "." + c.domain
+	status.URL = scheme + "://" + host
+
+	status.Phase, status.Message = c.rollout(service, host, &status)
+	if status.Phase == phaseReady && (status.Current == nil || *status.Current != service.Spec) {
+		status.Previous = status.Current
+		status.Current = &service.Spec
+	}
+
+	return c.writeStatus(path, service, status)
+}
+
+func (c controller) writeStatus(path string, service api.Service, status api.Status) error {
+	if reflect.DeepEqual(status, service.Status) {
+		return nil
+	}
+	patch := object{
+		metadataKey: object{"resourceVersion": service.Metadata.ResourceVersion},
+		"status":    status,
+	}
+
+	err := c.client.Do(
+		http.MethodPatch,
+		path+"/"+service.Metadata.Name+"/status",
+		"application/merge-patch+json",
+		patch, nil,
+	)
+	if err != nil {
+		return fmt.Errorf("update service status: %w", err)
+	}
+
+	return nil
+}
+
+func (c controller) validService(service api.Service) bool {
+	return api.ValidName(service.Metadata.Name) &&
+		api.ValidImage(service.Spec.Image, c.imagePrefix, service.Metadata.Name)
+}
+
+func (c controller) rollout(
+	service api.Service,
+	host string,
+	status *api.Status,
+) (string, string) {
+	if service.Spec.PostgresPaused && service.Spec.Postgres == "" {
+		return phaseFailed, "Cannot pause an absent database"
+	}
+	if !c.validService(service) {
+		return phaseFailed, "Service name or image does not match the platform policy"
+	}
+
+	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
+		phase, message := c.bind(service, status)
+		if phase != "" {
+			return phase, message
+		}
+	}
+
+	return c.applyWorkload(service, host)
+}
+
+func (c controller) applyWorkload(service api.Service, host string) (string, string) {
+	name := service.Metadata.Name + "-" + service.Metadata.UID[:8]
+	base := "/namespaces/" + c.namespace
+	var deployment deploymentState
+
+	err := c.apply(
+		"/apis/apps/v1"+base+"/deployments",
+		name,
+		service,
+		c.deployment(service),
+		&deployment,
+	)
+	if err != nil {
+		return phaseFailed, err.Error()
+	}
+	err = c.apply(
+		"/api/v1"+base+"/services",
+		name,
+		service,
+		serviceObject(service),
+		nil,
+	)
+	if err != nil {
+		return phaseFailed, err.Error()
+	}
+	err = c.apply(
+		"/apis/networking.k8s.io/v1"+base+"/ingresses",
+		name,
+		service,
+		c.ingress(name, host),
+		nil,
+	)
+	if err != nil {
+		return phaseFailed, err.Error()
+	}
+
+	if deployment.Status.ObservedGeneration >= deployment.Metadata.Generation {
+		if deployment.Status.UpdatedReplicas == 1 && deployment.Status.Replicas == 1 &&
+			deployment.Status.AvailableReplicas == 1 {
+			return c.endpointState(name, base)
+		}
+
+		for _, condition := range deployment.Status.Conditions {
+			if condition.Reason == "ProgressDeadlineExceeded" ||
+				condition.Type == "ReplicaFailure" && condition.Status == "True" {
+				return phaseFailed, condition.Message
+			}
+		}
+	}
+
+	return phaseProgressing, "Waiting for the new container to pass HTTP readiness on /"
+}
+
+func (c controller) endpointState(name, base string) (string, string) {
+	certificateName := c.certificateName(name)
+	if certificateName == "" {
+		return phaseReady, "Application rollout completed"
+	}
+
+	var certificate struct {
+		Status struct {
+			Conditions []condition
+		}
+	}
+	err := c.client.Do(
+		http.MethodGet,
+		"/apis/cert-manager.io/v1"+base+"/certificates/"+certificateName,
+		"",
+		nil,
+		&certificate,
+	)
+	var apiError *kube.Error
+	if errors.As(err, &apiError) && apiError.Code == http.StatusNotFound {
+		return phaseProgressing, "Waiting for cert-manager to create the Certificate"
+	}
+	if err != nil {
+		return phaseFailed, err.Error()
+	}
+	for _, condition := range certificate.Status.Conditions {
+		if condition.Type == phaseReady {
+			if condition.Status == "True" {
+				return phaseReady, "Application rollout and certificate are ready"
+			}
+
+			return phaseProgressing, condition.Message
+		}
+	}
+
+	return phaseProgressing, "Waiting for certificate " + certificateName
+}
