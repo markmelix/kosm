@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -65,7 +65,7 @@ jobs:
       QG_OPERATION_ID: release-graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph (graph-entry)
-      QG_GRAPH_DIGEST: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
   lint:
     name: Go lint (lint)
     runs-on: ubuntu-latest
@@ -95,7 +95,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -124,7 +124,7 @@ jobs:
       QG_OPERATION_ID: release-lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint (lint)
-      QG_GRAPH_DIGEST: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
   test:
     name: Go tests (test)
     runs-on: ubuntu-latest
@@ -154,7 +154,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -183,7 +183,7 @@ jobs:
       QG_OPERATION_ID: release-test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests (test)
-      QG_GRAPH_DIGEST: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
   draft:
     name: Draft GitHub release
     runs-on: ubuntu-latest
@@ -215,7 +215,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ job.status }}
-          graph-digest: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -245,7 +245,7 @@ jobs:
       QG_OPERATION_ID: draft
       QG_NODE_ID: draft
       QG_NODE_TITLE: Draft GitHub release
-      QG_GRAPH_DIGEST: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
   release-notes:
     name: Summarize release notes
     runs-on: ubuntu-latest
@@ -276,7 +276,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ job.status }}
-          graph-digest: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -305,4 +305,4 @@ jobs:
       QG_OPERATION_ID: release-notes
       QG_NODE_ID: release-notes
       QG_NODE_TITLE: Summarize release notes
-      QG_GRAPH_DIGEST: 3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d
+      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040

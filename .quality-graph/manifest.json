@@ -72,6 +72,14 @@
         },
         {
           "checkpoint": {},
+          "id": "e2e",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "e2e"
+        },
+        {
+          "checkpoint": {},
           "id": "format",
           "needs": [
             "graph-entry"
@@ -238,6 +246,14 @@
         },
         {
           "checkpoint": {},
+          "id": "e2e",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "e2e"
+        },
+        {
+          "checkpoint": {},
           "id": "format",
           "needs": [
             "graph-entry"
@@ -289,7 +305,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d",
+  "graphDigest": "65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -380,6 +396,30 @@
         }
       ],
       "title": "Draft GitHub release"
+    },
+    "e2e": {
+      "diffOnly": false,
+      "env": {},
+      "id": "e2e",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test-e2e"
+      },
+      "title": "End-to-end deployment"
     },
     "format": {
       "diffOnly": false,

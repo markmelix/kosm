@@ -1,0 +1,49 @@
+{
+  "realm": "kosm",
+  "enabled": true,
+  "groups": [{ "name": "kosm-developers" }],
+  "users": [
+    {
+      "username": "developer",
+      "enabled": true,
+      "firstName": "Test",
+      "lastName": "Developer",
+      "email": "developer@example.test",
+      "emailVerified": true,
+      "groups": ["/kosm-developers"],
+      "credentials": [
+        { "type": "password", "value": "${TEST_PASSWORD}", "temporary": false }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "kosm-cli",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["http://127.0.0.1:43873/callback"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "kosm-cli",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "claim.name": "groups",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

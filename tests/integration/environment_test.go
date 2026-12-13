@@ -41,6 +41,26 @@ func TestIntegration(t *testing.T) {
 	t.Run("ServiceLifecycle", testServiceLifecycle)
 }
 
+func TestE2E(t *testing.T) {
+	cluster := os.Getenv("KOSM_TEST_CLUSTER")
+	if cluster == "" || os.Getenv("KOSM_TEST_SUITE") != "e2e" {
+		t.Skip("use just test-e2e")
+	}
+
+	provision(t, cluster)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "bash", "run.sh")
+	cmd.Dir = "../e2e"
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func provision(t *testing.T, cluster string) {
 	t.Helper()
 	if os.Getenv("KUBECONFIG") == "" ||
@@ -107,6 +127,7 @@ func reportFailures(t *testing.T) {
 		{"logs", "deployment/kosm-controller"},
 		{"logs", "deployment/kosm-api"},
 		{"logs", "dex"},
+		{"logs", "keycloak"},
 		{"logs", "buildkit"},
 	}
 
