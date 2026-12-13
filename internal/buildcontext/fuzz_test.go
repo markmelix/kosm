@@ -1,11 +1,13 @@
-package buildcontext
+package buildcontext_test
 
 import (
 	"archive/tar"
 	"bytes"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/markmelix/kosm/internal/buildcontext"
 )
 
 func FuzzExtract(f *testing.F) {
@@ -20,7 +22,10 @@ func FuzzExtract(f *testing.F) {
 		const name = "src/input"
 		var source bytes.Buffer
 		archive := tar.NewWriter(&source)
-		header := tar.Header{Name: name, Size: int64(len(payload)), Typeflag: tar.TypeReg}
+		var header tar.Header
+		header.Name = name
+		header.Size = int64(len(payload))
+		header.Typeflag = tar.TypeReg
 		err := archive.WriteHeader(&header)
 		if err != nil {
 			t.Fatal(err)
@@ -39,17 +44,18 @@ func FuzzExtract(f *testing.F) {
 			source.Truncate(start + len(payload) - missing)
 		}
 		root := t.TempDir()
-		err = Extract(root, &source)
+		err = buildcontext.Extract(root, &source)
 		if missing > 0 {
 			if err == nil {
 				t.Fatal("Accepted a truncated file")
 			}
+
 			return
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		actual, err := os.ReadFile(filepath.Join(root, name))
+		actual, err := fs.ReadFile(os.DirFS(root), name)
 		if err != nil {
 			t.Fatal(err)
 		}
