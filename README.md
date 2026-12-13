@@ -51,6 +51,8 @@ YAML checks use Node.js 24, npm, and uv. Quality Graph validates its generated w
 
 TOML checks use uv to run a pinned version of Taplo.
 
+Run `just vuln-check` to scan all Go packages for reachable vulnerabilities using the Go vulnerability database. The scan requires network access.
+
 Run `just fuzz` for a 15-second native Go fuzz test of build context extraction. `just test` also runs the seed cases.
 
 Run `just lint-py` for strict Ruff linting and `just fmt-py-check` for a read-only Python format check. `just fmt` also formats Python.

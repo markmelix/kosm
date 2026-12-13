@@ -1,4 +1,4 @@
-golangci := 'GOTOOLCHAIN=go1.26.10 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2'
+golangci := 'GOTOOLCHAIN=go1.26.12 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2'
 
 kustomize := 'go run sigs.k8s.io/kustomize/kustomize/v5@v5.8.2'
 
@@ -48,6 +48,9 @@ qg *args:
 
 lint:
     {{golangci}} run ./...
+
+vuln-check:
+    GOTOOLCHAIN=go1.26.12 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 fuzz:
     go test -run=^$ -fuzz=^FuzzExtract$ -fuzztime=15s -parallel=2 ./internal/buildcontext

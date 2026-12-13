@@ -40,6 +40,14 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
           "id": "python-check",
           "needs": [
             "graph-entry"
@@ -222,6 +230,14 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
           "id": "python-check",
           "needs": [
             "graph-entry"
@@ -321,7 +337,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "9378d9d68185a573b0417ef90ce29256c6538ef60c66d3525323451531c2f67c",
+  "graphDigest": "f944ad2521e628450d8454d896a28c06cefc6213e8a36512ecbfd9c933982c8e",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -460,6 +476,30 @@
         "run": "just fuzz"
       },
       "title": "Go fuzz build context"
+    },
+    "go-vuln": {
+      "diffOnly": false,
+      "env": {},
+      "id": "go-vuln",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just vuln-check"
+      },
+      "title": "Go vulnerabilities"
     },
     "graph-entry": {
       "diffOnly": false,
@@ -876,7 +916,7 @@
         {
           "uses": "actions/setup-go@v7",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]
@@ -1000,7 +1040,7 @@
         {
           "uses": "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]

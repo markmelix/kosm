@@ -64,16 +64,14 @@ func (c controller) syncBindings(path string, services []api.Service, retries ma
 			continue
 		}
 		slots <- struct{}{}
-		jobs.Add(1)
-		go func() {
-			defer jobs.Done()
+		jobs.Go(func() {
 			defer func() { <-slots }()
 			c.run(path, service)
 			if service.Status.Phase == phaseFailed ||
 				service.Status.Phase == phaseProgressing && !service.Status.PostgresReady {
 				next[index] = previous.next(service)
 			}
-		}()
+		})
 	}
 	jobs.Wait()
 	clear(retries)
