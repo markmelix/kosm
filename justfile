@@ -8,6 +8,9 @@ build:
 lint-dockerfile:
     uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning Dockerfile Dockerfile.api
 
+type-py:
+    uvx mypy==2.4.1 --strict .
+
 links-check:
     lychee --config lychee.toml .
 

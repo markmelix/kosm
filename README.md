@@ -53,6 +53,8 @@ TOML checks use uv to run a pinned version of Taplo.
 
 With uv installed, use `just lint-dockerfile` to lint `Dockerfile` and `Dockerfile.api` with Hadolint. No project images are built.
 
+Run `just type-py` to type-check repository Python files with mypy in strict mode.
+
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
 
 Run `just test-integration` for the [isolated Kubernetes integration suite](tests/README.md).

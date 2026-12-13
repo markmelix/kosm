@@ -113,6 +113,11 @@ operations:
     profile: graph
     run: just lint-dockerfile
 
+  python-types:
+    title: Python type check
+    profile: graph
+    run: just type-py
+
   links:
     title: Repository links
     profile: links
@@ -161,6 +166,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-types: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
@@ -180,6 +186,7 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      python-types: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
