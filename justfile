@@ -1,7 +1,12 @@
 golangci := 'GOTOOLCHAIN=go1.26.10 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2'
+kustomize := 'go run sigs.k8s.io/kustomize/kustomize/v5@v5.8.2'
 
 build:
     go build ./...
+
+kustomize-check:
+    {{kustomize}} build install > /dev/null
+    {{kustomize}} build install-remote > /dev/null
 
 build-cli:
     go build -o bin/kosm ./cmd/kosm-cli

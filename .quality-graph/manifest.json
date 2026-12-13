@@ -32,6 +32,14 @@
         },
         {
           "checkpoint": {},
+          "id": "kustomize",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "kustomize"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -134,6 +142,14 @@
         },
         {
           "checkpoint": {},
+          "id": "kustomize",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "kustomize"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -161,7 +177,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "62d8cd8ecb066d4abda20a18d41750f39d4e4775f91876fb28abf8b9183a4067",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -276,6 +292,30 @@
         "run": "just qg validate"
       },
       "title": "Validate quality graph"
+    },
+    "kustomize": {
+      "diffOnly": false,
+      "env": {},
+      "id": "kustomize",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just kustomize-check"
+      },
+      "title": "Kustomize build"
     },
     "lint": {
       "diffOnly": false,

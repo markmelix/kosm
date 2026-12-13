@@ -52,6 +52,10 @@ operations:
     title: Go build
     profile: go
     run: just build
+  kustomize:
+    title: Kustomize build
+    profile: go
+    run: just kustomize-check
   lint:
     title: Go lint
     profile: go
@@ -108,6 +112,7 @@ flows:
     nodes:
       graph-entry: {}
       build: {needs: [graph-entry]}
+      kustomize: {needs: [graph-entry]}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
@@ -119,6 +124,7 @@ flows:
     nodes:
       graph-entry: {}
       build: {needs: [graph-entry]}
+      kustomize: {needs: [graph-entry]}
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}

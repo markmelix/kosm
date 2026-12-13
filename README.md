@@ -43,6 +43,8 @@ Then authorize with `kosm login` and run `kosm deploy` to deploy your service.
 
 Run `just build` to build all Go packages, or `just build-cli` to write the CLI binary to `bin/kosm`. Run `just test`, `just lint`, and `just fmt-check` locally. Use `just fmt` to apply Go formatting.
 
+Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.
+
 If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check them with `just qg validate`.
 
 #### Versioning
