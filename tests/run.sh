@@ -3,13 +3,17 @@ set -euo pipefail
 
 work=$(mktemp -d)
 cluster="kosm-$(openssl rand -hex 5)"
+image=
 export PATH="$work:$PATH"
 export KUBECONFIG="$work/config"
 export KOSM_TEST_CLUSTER="$cluster"
 
 cleanup() {
   if [[ -x $work/kind ]]; then
-    kind delete cluster --name "$cluster"
+    kind delete cluster --name "$cluster" || echo "Could not remove $cluster" >&2
+  fi
+  if [[ -n ${image:-} ]]; then
+    docker image rm "$image" || true
   fi
   rm -rf "$work"
 }
@@ -27,6 +31,7 @@ for component in controller api; do
   docker build -f "$file" -t "$image" .
   kind load docker-image --name "$cluster" "$image"
   docker image rm "$image"
+  image=
 done
 
 cd tests

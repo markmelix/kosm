@@ -19,7 +19,11 @@ func testAPI(t *testing.T) {
 	endpoint := ingress(t)
 	body := request(t, endpoint, "api.kosm.test", "/v1/login", http.StatusOK)
 	var login struct{ Issuer, ClientID string }
-	if err := json.Unmarshal([]byte(body), &login); err != nil || login.Issuer != "https://dex:5556" || login.ClientID != "kosm-cli" {
+	if err := json.Unmarshal(
+		[]byte(body),
+		&login,
+	); err != nil || login.Issuer != "https://dex:5556" ||
+		login.ClientID != "kosm-cli" {
 		t.Fatalf("unexpected login configuration: %s", body)
 	}
 	request(t, endpoint, "api.kosm.test", "/v1/session", http.StatusUnauthorized)
@@ -42,7 +46,7 @@ func testServiceLifecycle(t *testing.T) {
 	waitPhase(t, name, "Ready")
 	t.Chdir(t.TempDir())
 	manifest := fmt.Sprintf("version = 1\n[service]\nname = %q\nport = 8080\n", name)
-	if err := os.WriteFile("kosm.toml", []byte(manifest), 0600); err != nil {
+	if err := os.WriteFile("kosm.toml", []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	host := name + ".apps.kosm.test"
@@ -71,10 +75,23 @@ func serviceName() string {
 
 func create(t *testing.T, name, image string) {
 	t.Helper()
-	manifest := fmt.Sprintf(`{"apiVersion":"platform.kosm.io/v1alpha1","kind":"KosmService","metadata":{"name":%q},"spec":{"image":%q,"port":8080}}`, name, image)
+	manifest := fmt.Sprintf(
+		`{"apiVersion":"platform.kosm.io/v1alpha1","kind":"KosmService","metadata":{"name":%q},"spec":{"image":%q,"port":8080}}`,
+		name,
+		image,
+	)
 	input(t, manifest, "kubectl", "-n", "kosm-test", "create", "-f", "-")
 	t.Cleanup(func() {
-		cmd := exec.Command("kubectl", "-n", "kosm-test", "delete", "kosmservice", name, "--ignore-not-found", "--timeout=30s")
+		cmd := exec.Command(
+			"kubectl",
+			"-n",
+			"kosm-test",
+			"delete",
+			"kosmservice",
+			name,
+			"--ignore-not-found",
+			"--timeout=30s",
+		)
 		if data, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("cleanup: %v: %s", err, data)
 		}
@@ -117,7 +134,16 @@ cat metadata.json`
 func ingress(t *testing.T) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	cmd := exec.CommandContext(ctx, "kubectl", "-n", "default", "port-forward", "--address=127.0.0.1", "service/traefik", ":80")
+	cmd := exec.CommandContext(
+		ctx,
+		"kubectl",
+		"-n",
+		"default",
+		"port-forward",
+		"--address=127.0.0.1",
+		"service/traefik",
+		":80",
+	)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -130,7 +156,11 @@ func ingress(t *testing.T) string {
 	}
 	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
 	var port int
-	if _, err := fmt.Fscanf(bufio.NewReader(stdout), "Forwarding from 127.0.0.1:%d", &port); err != nil {
+	if _, err := fmt.Fscanf(
+		bufio.NewReader(stdout),
+		"Forwarding from 127.0.0.1:%d",
+		&port,
+	); err != nil {
 		t.Fatal(err)
 	}
 	return fmt.Sprintf("http://127.0.0.1:%d", port)
