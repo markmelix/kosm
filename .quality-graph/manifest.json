@@ -53,6 +53,46 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "kustomize",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "kustomize"
+        },
+        {
+          "checkpoint": {},
+          "id": "toml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "toml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "yaml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "yaml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "none",
@@ -155,13 +195,53 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "kustomize",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "kustomize"
+        },
+        {
+          "checkpoint": {},
+          "id": "toml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "toml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "yaml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "yaml-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "6016f857db2640d7816a53448e4c35f51d24aeca3d2503d3df1811453a8f14e3",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -249,7 +329,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just fmt-check"
+        "run": "just fmt-go-check"
       },
       "title": "Go formatting"
     },
@@ -277,6 +357,30 @@
       },
       "title": "Validate quality graph"
     },
+    "kustomize": {
+      "diffOnly": false,
+      "env": {},
+      "id": "kustomize",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just kustomize-check"
+      },
+      "title": "Kustomize build"
+    },
     "lint": {
       "diffOnly": false,
       "env": {},
@@ -300,6 +404,30 @@
         "run": "just lint"
       },
       "title": "Go lint"
+    },
+    "md-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "md-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "node",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-md fmt-md-check"
+      },
+      "title": "Markdown lint and formatting"
     },
     "release-graph-entry": {
       "diffOnly": false,
@@ -409,6 +537,30 @@
       },
       "title": "Go tests"
     },
+    "shell-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "shell-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-shell fmt-shell-check"
+      },
+      "title": "Shell lint and formatting"
+    },
     "test": {
       "diffOnly": false,
       "env": {},
@@ -432,6 +584,54 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "toml-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "toml-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-toml fmt-toml-check"
+      },
+      "title": "TOML lint and formatting"
+    },
+    "yaml-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "yaml-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "node",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-yaml fmt-yaml-check"
+      },
+      "title": "YAML lint and formatting"
     }
   },
   "profiles": {
@@ -501,6 +701,35 @@
         },
         {
           "uses": "astral-sh/setup-uv@v10.4.0"
+        }
+      ]
+    },
+    "node": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "astral-sh/setup-uv@v10.4.0"
+        },
+        {
+          "uses": "actions/setup-node@v6",
+          "with": {
+            "node-version": "24"
+          }
         }
       ]
     },

@@ -12,8 +12,8 @@ profiles:
     setup:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: 'false'
-          fetch-depth: '0'
+          persist-credentials: "false"
+          fetch-depth: "0"
       - uses: extractions/setup-just@v3
   graph:
     extends: default
@@ -24,14 +24,20 @@ profiles:
     setup:
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.10'
+          go-version: "1.26.10"
+  node:
+    extends: graph
+    setup:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
   release-default:
     runner: ubuntu-latest
     setup:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: 'false'
-          fetch-depth: '0'
+          persist-credentials: "false"
+          fetch-depth: "0"
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
   release-graph:
     extends: release-default
@@ -42,7 +48,7 @@ profiles:
     setup:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: '1.26.10'
+          go-version: "1.26.10"
 operations:
   graph-entry:
     title: Validate quality graph
@@ -64,7 +70,32 @@ operations:
   format:
     title: Go formatting
     profile: go
-    run: just fmt-check
+    run: just fmt-go-check
+
+  shell-check:
+    title: Shell lint and formatting
+    profile: graph
+    run: just lint-shell fmt-shell-check
+
+  md-check:
+    title: Markdown lint and formatting
+    profile: node
+    run: just lint-md fmt-md-check
+
+  yaml-check:
+    title: YAML lint and formatting
+    profile: node
+    run: just lint-yaml fmt-yaml-check
+
+  toml-check:
+    title: TOML lint and formatting
+    profile: graph
+    run: just lint-toml fmt-toml-check
+
+  kustomize:
+    title: Kustomize build
+    profile: go
+    run: just kustomize-check
 
   release-graph-entry:
     title: Validate quality graph
@@ -81,7 +112,7 @@ operations:
   draft:
     title: Draft GitHub release
     profile: release-go
-    permissions: {contents: write}
+    permissions: { contents: write }
     steps:
       - name: Build CLI archives
         run: bash scripts/release.sh prepare "$GITHUB_REF_NAME"
@@ -92,7 +123,7 @@ operations:
   release-notes:
     title: Summarize release notes
     profile: release-default
-    permissions: {contents: write}
+    permissions: { contents: write }
     steps:
       - name: Summarize the draft when LiteLLM is configured
         run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" || echo "Keeping the original commit list."
@@ -107,10 +138,15 @@ flows:
     presentation: github-pr
     nodes:
       graph-entry: {}
-      build: {needs: [graph-entry]}
-      lint: {needs: [graph-entry]}
-      test: {needs: [graph-entry]}
-      format: {needs: [graph-entry]}
+      build: { needs: [graph-entry] }
+      lint: { needs: [graph-entry] }
+      test: { needs: [graph-entry] }
+      format: { needs: [graph-entry] }
+      kustomize: { needs: [graph-entry] }
+      toml-check: { needs: [graph-entry] }
+      yaml-check: { needs: [graph-entry] }
+      md-check: { needs: [graph-entry] }
+      shell-check: { needs: [graph-entry] }
   main:
     trigger:
       push:
@@ -118,20 +154,25 @@ flows:
     dependencies: graph
     nodes:
       graph-entry: {}
-      build: {needs: [graph-entry]}
-      lint: {needs: [graph-entry]}
-      test: {needs: [graph-entry]}
-      format: {needs: [graph-entry]}
+      build: { needs: [graph-entry] }
+      lint: { needs: [graph-entry] }
+      test: { needs: [graph-entry] }
+      format: { needs: [graph-entry] }
+      kustomize: { needs: [graph-entry] }
+      toml-check: { needs: [graph-entry] }
+      yaml-check: { needs: [graph-entry] }
+      md-check: { needs: [graph-entry] }
+      shell-check: { needs: [graph-entry] }
   release:
     trigger:
       push:
-        tags: ['v[0-9]+.[0-9]+.[0-9]+']
+        tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     presentation: release
     execution: github-actions
     concurrency: release
     nodes:
-      graph-entry: {operation: release-graph-entry}
-      lint: {operation: release-lint, needs: [graph-entry]}
-      test: {operation: release-test, needs: [graph-entry]}
-      draft: {needs: [lint, test]}
-      release-notes: {needs: [draft]}
+      graph-entry: { operation: release-graph-entry }
+      lint: { operation: release-lint, needs: [graph-entry] }
+      test: { operation: release-test, needs: [graph-entry] }
+      draft: { needs: [lint, test] }
+      release-notes: { needs: [draft] }
