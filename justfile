@@ -31,11 +31,24 @@ lint:
 test:
     go test ./...
 
-fmt:
+fmt: fmt-go fmt-shell
+
+fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check:
+fmt-check: fmt-go-check fmt-shell-check
+
+fmt-go-check:
     {{golangci}} fmt --diff ./...
+
+lint-shell:
+    python3 scripts/run-on-files.py .sh uvx --from shellcheck-py==0.11.0.1 shellcheck
+
+fmt-shell:
+    python3 scripts/run-on-files.py .sh uvx --from shfmt-py==4.3.0 shfmt -i 2 -ci -w
+
+fmt-shell-check:
+    python3 scripts/run-on-files.py .sh uvx --from shfmt-py==4.3.0 shfmt -i 2 -ci -d
 
 release-patch:
     bash scripts/release.sh tag patch

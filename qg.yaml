@@ -64,7 +64,12 @@ operations:
   format:
     title: Go formatting
     profile: go
-    run: just fmt-check
+    run: just fmt-go-check
+
+  shell-check:
+    title: Shell lint and formatting
+    profile: graph
+    run: just lint-shell fmt-shell-check
 
   release-graph-entry:
     title: Validate quality graph
@@ -111,6 +116,7 @@ flows:
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
+      shell-check: {needs: [graph-entry]}
   main:
     trigger:
       push:
@@ -122,6 +128,7 @@ flows:
       lint: {needs: [graph-entry]}
       test: {needs: [graph-entry]}
       format: {needs: [graph-entry]}
+      shell-check: {needs: [graph-entry]}
   release:
     trigger:
       push:

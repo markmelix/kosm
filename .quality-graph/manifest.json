@@ -53,6 +53,14 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "none",
@@ -155,13 +163,21 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "shell-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "shell-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "f42be9b2e27a8d1f8685087f618f78c1a23a1c333b5534998bdbe5d73d3b399d",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -249,7 +265,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just fmt-check"
+        "run": "just fmt-go-check"
       },
       "title": "Go formatting"
     },
@@ -408,6 +424,30 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "shell-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "shell-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-shell fmt-shell-check"
+      },
+      "title": "Shell lint and formatting"
     },
     "test": {
       "diffOnly": false,
