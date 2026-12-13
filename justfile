@@ -5,6 +5,9 @@ kustomize := 'go run sigs.k8s.io/kustomize/kustomize/v5@v5.8.2'
 build:
     go build ./...
 
+links-check:
+    lychee --config lychee.toml .
+
 kustomize-check:
     {{kustomize}} build install > /dev/null
     {{kustomize}} build install-remote > /dev/null

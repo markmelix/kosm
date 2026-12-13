@@ -1,0 +1,24 @@
+extensions = [
+  "md",
+  "html",
+  "htm",
+  "rst",
+  "txt",
+  "yaml",
+  "yml",
+  "toml",
+  "json",
+  "sh",
+  "py",
+  "go",
+]
+hidden = true
+exclude_all_private = true
+exclude_path = ['(^|/)\.git(/|$)', '(^|/)lychee\.toml$']
+exclude = [
+  '^https://kosm\.apps\.socrat\.alchemmist\.xyz/?$',
+  '^https://kubernetes\.default\.svc/',
+  '^https://github\.com/(\$%7BGITHUB_REPOSITORY%7D\.git|%7Brepository%7D/commit/%7Bcommit%7D)$',
+]
+max_retries = 2
+timeout = 20
