@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -64,7 +64,7 @@ jobs:
       QG_OPERATION_ID: graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   build:
     name: Go build
     runs-on: ubuntu-latest
@@ -94,7 +94,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -122,7 +122,7 @@ jobs:
       QG_OPERATION_ID: build
       QG_NODE_ID: build
       QG_NODE_TITLE: Go build
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   links:
     name: Repository links
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -180,7 +180,65 @@ jobs:
       QG_OPERATION_ID: links
       QG_NODE_ID: links
       QG_NODE_TITLE: Repository links
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
+  go-vuln:
+    name: Go vulnerabilities
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+          fetch-depth: '0'
+      - uses: extractions/setup-just@v3
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.10
+      - run: just vuln-check
+        name: Run Go vulnerabilities
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Go vulnerabilities result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@58ca63b00c07e55ae4c7de0aac4669327269b2be
+        with:
+          operation: collect
+          node-id: go-vuln
+          title: Go vulnerabilities
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+          flow-id: review
+          operation-id: go-vuln
+          presentation: github-pr
+      - name: Upload Go vulnerabilities result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-go-vuln-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/go-vuln.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Go vulnerabilities result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+    needs:
+      - graph-entry
+    env:
+      QG_FLOW_ID: review
+      QG_OPERATION_ID: go-vuln
+      QG_NODE_ID: go-vuln
+      QG_NODE_TITLE: Go vulnerabilities
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   lint:
     name: Go lint
     runs-on: ubuntu-latest
@@ -210,7 +268,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -238,7 +296,7 @@ jobs:
       QG_OPERATION_ID: lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -268,7 +326,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -296,7 +354,7 @@ jobs:
       QG_OPERATION_ID: test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   format:
     name: Go formatting
     runs-on: ubuntu-latest
@@ -326,7 +384,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -354,7 +412,7 @@ jobs:
       QG_OPERATION_ID: format
       QG_NODE_ID: format
       QG_NODE_TITLE: Go formatting
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   kustomize:
     name: Kustomize build
     runs-on: ubuntu-latest
@@ -384,7 +442,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -412,7 +470,7 @@ jobs:
       QG_OPERATION_ID: kustomize
       QG_NODE_ID: kustomize
       QG_NODE_TITLE: Kustomize build
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   toml-check:
     name: TOML lint and formatting
     runs-on: ubuntu-latest
@@ -440,7 +498,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -468,7 +526,7 @@ jobs:
       QG_OPERATION_ID: toml-check
       QG_NODE_ID: toml-check
       QG_NODE_TITLE: TOML lint and formatting
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   yaml-check:
     name: YAML lint and formatting
     runs-on: ubuntu-latest
@@ -499,7 +557,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -527,7 +585,7 @@ jobs:
       QG_OPERATION_ID: yaml-check
       QG_NODE_ID: yaml-check
       QG_NODE_TITLE: YAML lint and formatting
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   md-check:
     name: Markdown lint and formatting
     runs-on: ubuntu-latest
@@ -558,7 +616,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -586,7 +644,7 @@ jobs:
       QG_OPERATION_ID: md-check
       QG_NODE_ID: md-check
       QG_NODE_TITLE: Markdown lint and formatting
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
   shell-check:
     name: Shell lint and formatting
     runs-on: ubuntu-latest
@@ -614,7 +672,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+          graph-digest: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -642,4 +700,4 @@ jobs:
       QG_OPERATION_ID: shell-check
       QG_NODE_ID: shell-check
       QG_NODE_TITLE: Shell lint and formatting
-      QG_GRAPH_DIGEST: 501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2
+      QG_GRAPH_DIGEST: dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d

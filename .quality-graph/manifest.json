@@ -40,6 +40,14 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -190,6 +198,14 @@
         },
         {
           "checkpoint": {},
+          "id": "go-vuln",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "go-vuln"
+        },
+        {
+          "checkpoint": {},
           "id": "lint",
           "needs": [
             "graph-entry"
@@ -257,7 +273,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "501d9ad3aceb55398da090ef4f493147e5293b62d8ffab3186e025ee235e8af2",
+  "graphDigest": "dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -348,6 +364,30 @@
         "run": "just fmt-go-check"
       },
       "title": "Go formatting"
+    },
+    "go-vuln": {
+      "diffOnly": false,
+      "env": {},
+      "id": "go-vuln",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just vuln-check"
+      },
+      "title": "Go vulnerabilities"
     },
     "graph-entry": {
       "diffOnly": false,

@@ -37,6 +37,9 @@ qg *args:
 lint:
     {{golangci}} run ./...
 
+vuln-check:
+    GOTOOLCHAIN=go1.26.10 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
 test:
     go test ./...
 
