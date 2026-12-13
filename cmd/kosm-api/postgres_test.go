@@ -16,6 +16,11 @@ func TestPostgresAllowlist(t *testing.T) {
 	if !platform.allowed(spec) {
 		t.Fatal("ordinary apps must not need a database provider")
 	}
+	spec.PostgresPaused = true
+	if platform.allowed(spec) {
+		t.Fatal("paused without a binding")
+	}
+	spec.PostgresPaused = false
 	spec.Postgres = "preview-db"
 	spec.Retention = api.Retain
 	if platform.allowed(spec) {

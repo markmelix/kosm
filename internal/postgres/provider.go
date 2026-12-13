@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lib/pq"
@@ -43,12 +44,14 @@ type Client interface {
 }
 
 type Provider struct {
+	checks    sync.Map
 	client    Client
 	namespace string
 	targets   map[string]target
 }
 
 type target struct {
+	pool      *sql.DB
 	Namespace string `json:"namespace"`
 	Isolation bool   `json:"sameUserIsolationVerified"`
 	SystemID  string `json:"systemId"`
@@ -65,6 +68,7 @@ type target struct {
 }
 
 var (
+	errLost       = errors.New("retained database missing; restore it before resuming the service")
 	errTarget     = errors.New("PostgreSQL target identity changed; restore the original cluster")
 	errOrphan     = errors.New("physical database still exists without its Database resource")
 	errSecret     = errors.New("PostgreSQL Secret ownership or contents do not match")
@@ -80,7 +84,12 @@ var (
 )
 
 func Load(file, namespace string, client Client) (*Provider, error) {
-	provider := &Provider{client: client, namespace: namespace, targets: map[string]target{}}
+	provider := &Provider{
+		checks:    sync.Map{},
+		client:    client,
+		namespace: namespace,
+		targets:   map[string]target{},
+	}
 	if file == "" {
 		return provider, nil
 	}
@@ -92,22 +101,52 @@ func Load(file, namespace string, client Client) (*Provider, error) {
 		return nil, errConfig
 	}
 	for name, cfg := range provider.targets {
-		if !api.ValidPostgres(name, api.Retain) || !api.ValidPostgres(cfg.Namespace, api.Retain) ||
-			!cfg.Isolation || cfg.SystemID == "" || cfg.Host == "" ||
-			cfg.Port == 0 ||
-			cfg.User == "" ||
-			cfg.Password == "" ||
-			len(cfg.Key) < 32 {
-			return nil, errIncomplete
-		}
-		cfg.ca, err = os.ReadFile(filepath.Clean(cfg.CAFile))
+		err = cfg.open(name)
 		if err != nil {
-			return nil, fmt.Errorf("read PostgreSQL CA: %w", err)
+			provider.Close()
+
+			return nil, err
 		}
 		provider.targets[name] = cfg
 	}
 
 	return provider, nil
+}
+
+func (cfg *target) open(name string) error {
+	if !api.ValidPostgres(name, api.Retain) || !api.ValidPostgres(cfg.Namespace, api.Retain) ||
+		!cfg.Isolation || cfg.SystemID == "" || cfg.Host == "" ||
+		cfg.Port == 0 ||
+		cfg.User == "" ||
+		cfg.Password == "" ||
+		len(cfg.Key) < 32 {
+		return errIncomplete
+	}
+	var err error
+	cfg.ca, err = os.ReadFile(filepath.Clean(cfg.CAFile))
+	if err != nil {
+		return fmt.Errorf("read PostgreSQL CA: %w", err)
+	}
+	connector, err := pq.NewConnector(cfg.dsn("postgres", cfg.User, cfg.Password, cfg.CAFile))
+	if err != nil {
+		return errWriter
+	}
+	const poolSize = 4
+	cfg.pool = sql.OpenDB(connector)
+	cfg.pool.SetMaxOpenConns(poolSize)
+	cfg.pool.SetMaxIdleConns(poolSize)
+	const lifetime = 5 * time.Minute
+	cfg.pool.SetConnMaxLifetime(lifetime)
+
+	return nil
+}
+
+func (provider *Provider) Close() {
+	for _, cfg := range provider.targets {
+		if cfg.pool != nil {
+			_ = cfg.pool.Close()
+		}
+	}
 }
 
 func (provider *Provider) Allows(cluster string) bool {
@@ -126,11 +165,72 @@ func identity(namespace, uid string) string {
 }
 
 func Terminal(err error) bool {
-	return errors.Is(err, errBinding) || errors.Is(err, errTarget) || errors.Is(err, errSecret) ||
+	return errors.Is(err, errLost) || errors.Is(err, errBinding) || errors.Is(err, errTarget) ||
+		errors.Is(err, errSecret) ||
 		errors.Is(err, errWriter)
 }
 
 func (provider *Provider) Target(service api.Service) (string, error) {
+	fingerprint, err := provider.fingerprint(service)
+	if err != nil {
+		return "", err
+	}
+	cfg := provider.targets[service.Spec.Postgres]
+	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
+	defer cancel()
+	err = cfg.verifyWriter(ctx, cfg.pool)
+	if err != nil {
+		return "", err
+	}
+
+	return fingerprint, nil
+}
+
+func (provider *Provider) SecretName(service api.Service) string {
+	cfg := provider.targets[service.Spec.Postgres]
+	binding := identity(provider.namespace, service.Metadata.UID)
+	user := principalPrefix + binding
+	fingerprint := cfg.password(
+		"secret:" + cfg.dsn(user, user, cfg.password(binding), CAPath) + "\x00" + string(cfg.ca),
+	)
+
+	return "kosm-pg-" + fingerprint[:32]
+}
+
+func (provider *Provider) Ensure(service api.Service) (bool, error) {
+	ready, err := provider.ensure(service)
+	if !ready || err != nil {
+		provider.checks.Delete(service.Metadata.UID)
+	}
+
+	return ready, err
+}
+
+func (provider *Provider) Remove(service api.Service) (bool, error) {
+	provider.checks.Delete(service.Metadata.UID)
+	err := provider.verify(service)
+	if err != nil {
+		return false, err
+	}
+	cfg := provider.targets[service.Spec.Postgres]
+	binding := identity(provider.namespace, service.Metadata.UID)
+	_, _, err = provider.lookup(cfg, service, binding)
+	if err != nil {
+		return false, err
+	}
+	drained, err := cfg.role(binding, api.Retain)
+	if err != nil || !drained || service.Spec.Retention == api.Retain {
+		return drained, err
+	}
+	gone, err := provider.removeDatabase(cfg, service, binding)
+	if err != nil || !gone {
+		return false, err
+	}
+
+	return cfg.role(binding, "")
+}
+
+func (provider *Provider) fingerprint(service api.Service) (string, error) {
 	cfg, ok := provider.targets[service.Spec.Postgres]
 	if !ok {
 		return "", errTarget
@@ -146,18 +246,7 @@ func (provider *Provider) Target(service api.Service) (string, error) {
 	return identity(cfg.Namespace, cluster.Metadata.UID+":"+cfg.SystemID), nil
 }
 
-func (provider *Provider) SecretName(service api.Service) string {
-	cfg := provider.targets[service.Spec.Postgres]
-	binding := identity(provider.namespace, service.Metadata.UID)
-	user := principalPrefix + binding
-	fingerprint := cfg.password(
-		"secret:" + cfg.dsn(user, user, cfg.password(binding), CAPath) + "\x00" + string(cfg.ca),
-	)
-
-	return "kosm-pg-" + fingerprint[:32]
-}
-
-func (provider *Provider) Ensure(service api.Service) (bool, error) {
+func (provider *Provider) ensure(service api.Service) (bool, error) {
 	err := provider.verify(service)
 	if err != nil {
 		return false, err
@@ -173,17 +262,16 @@ func (provider *Provider) Ensure(service api.Service) (bool, error) {
 	if record != nil && !record.applied() {
 		return false, nil
 	}
+	if record == nil && retained(service) {
+		return false, errLost
+	}
 	if record != nil {
-		_, err = cfg.role(binding, "verify")
-		if err != nil {
-			return false, err
+		ready, probeErr := provider.healthy(service, record, cfg, binding, password)
+		if probeErr != nil {
+			return false, probeErr
 		}
-		err = cfg.probe(user, password)
-		if err == nil {
+		if ready {
 			return provider.publish(service, cfg, user, password)
-		}
-		if !loginRejected(err) {
-			return false, diagnose("probe", err)
 		}
 	}
 	proof, err := verifier(password)
@@ -208,6 +296,55 @@ func (provider *Provider) Ensure(service api.Service) (bool, error) {
 	return provider.publish(service, cfg, user, password)
 }
 
+func retained(service api.Service) bool {
+	current := service.Status.Current
+	previouslyActive := current != nil && current.Postgres != "" && !current.PostgresPaused
+
+	return service.Spec.Retention == api.Retain &&
+		(service.Status.PostgresBound || service.Status.PostgresReady || previouslyActive)
+}
+
+type verified struct {
+	version string
+	until   time.Time
+}
+
+func (provider *Provider) healthy(
+	service api.Service,
+	record *database,
+	cfg target,
+	binding, password string,
+) (bool, error) {
+	uid := service.Metadata.UID
+	version := record.Metadata.UID + ":" + record.Metadata.ResourceVersion + ":" + service.Metadata.ResourceVersion
+	cached, _ := provider.checks.Load(uid)
+	last, ok := cached.(verified)
+	if ok && last.version == version && service.Status.PostgresReady &&
+		time.Now().Before(last.until) {
+		return true, nil
+	}
+	created, err := cfg.role(binding, "verify")
+	if err != nil {
+		return false, err
+	}
+	if !created && retained(service) {
+		return false, errLost
+	}
+	err = cfg.probe(principalPrefix+binding, password)
+	if loginRejected(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, diagnose("probe", err)
+	}
+	const interval = 3 * time.Minute
+	check := verified{version: version, until: time.Now().Add(interval)}
+	provider.checks.Store(uid, check)
+	time.AfterFunc(interval, func() { provider.checks.CompareAndDelete(uid, check) })
+
+	return true, nil
+}
+
 func loginRejected(err error) bool {
 	var problem *pq.Error
 
@@ -215,7 +352,7 @@ func loginRejected(err error) bool {
 		(problem.Code == "28P01" || problem.Code == "28000" && strings.Contains(problem.Message, "not permitted to log in"))
 }
 
-func (cfg target) probe(user, password string) error {
+func (cfg *target) probe(user, password string) error {
 	connector, err := pq.NewConnector(cfg.dsn(user, user, password, cfg.CAFile))
 	if err != nil {
 		return errWriter
@@ -250,34 +387,11 @@ func diagnose(stage string, err error) error {
 	return errRole
 }
 
-func (provider *Provider) Remove(service api.Service) (bool, error) {
-	err := provider.verify(service)
-	if err != nil {
-		return false, err
-	}
-	cfg := provider.targets[service.Spec.Postgres]
-	binding := identity(provider.namespace, service.Metadata.UID)
-	_, _, err = provider.lookup(cfg, service, binding)
-	if err != nil {
-		return false, err
-	}
-	drained, err := cfg.role(binding, api.Retain)
-	if err != nil || !drained || service.Spec.Retention == api.Retain {
-		return drained, err
-	}
-	gone, err := provider.removeDatabase(cfg, service, binding)
-	if err != nil || !gone {
-		return false, err
-	}
-
-	return cfg.role(binding, "")
-}
-
 func (provider *Provider) verify(service api.Service) error {
 	if !provider.permitted(service) {
 		return errBinding
 	}
-	targetID, err := provider.Target(service)
+	targetID, err := provider.fingerprint(service)
 	if err != nil {
 		return err
 	}
@@ -293,14 +407,14 @@ func (provider *Provider) permitted(service api.Service) bool {
 		api.ValidPostgres(service.Spec.Postgres, service.Spec.Retention)
 }
 
-func (cfg target) password(binding string) string {
+func (cfg *target) password(binding string) string {
 	mac := hmac.New(sha256.New, []byte(cfg.Key))
 	mac.Write([]byte(binding))
 
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (cfg target) dsn(database, user, password, ca string) string {
+func (cfg *target) dsn(database, user, password, ca string) string {
 	params := url.Values{"sslmode": {"verify-full"}, "sslrootcert": {ca}, "connect_timeout": {"5"}}
 	var endpoint url.URL
 	endpoint.Scheme = "postgresql"
@@ -312,13 +426,26 @@ func (cfg target) dsn(database, user, password, ca string) string {
 	return endpoint.String()
 }
 
-func (cfg target) role(binding, proof string) (bool, error) {
-	connector, err := pq.NewConnector(cfg.dsn("postgres", cfg.User, cfg.Password, cfg.CAFile))
+type writer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (cfg *target) verifyWriter(ctx context.Context, conn writer) error {
+	var systemID string
+	err := conn.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").
+		Scan(&systemID)
 	if err != nil {
-		return false, errWriter
+		return diagnose("identity", err)
 	}
-	record := sql.OpenDB(connector)
-	defer func() { _ = record.Close() }()
+	if systemID != cfg.SystemID {
+		return errTarget
+	}
+
+	return nil
+}
+
+func (cfg *target) role(binding, proof string) (bool, error) {
+	record := cfg.pool
 	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
 	defer cancel()
 	transaction, err := record.BeginTx(ctx, nil)
@@ -326,14 +453,9 @@ func (cfg target) role(binding, proof string) (bool, error) {
 		return false, diagnose("connect", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
-	var systemID string
-	err = transaction.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").
-		Scan(&systemID)
+	err = cfg.verifyWriter(ctx, transaction)
 	if err != nil {
-		return false, diagnose("identity", err)
-	}
-	if systemID != cfg.SystemID {
-		return false, errTarget
+		return false, err
 	}
 	ready, err := reconcileRole(ctx, transaction, principalPrefix+binding, proof)
 	if err != nil {
@@ -398,7 +520,7 @@ func applyRole(
 ) (bool, error) {
 	switch proof {
 	case "verify":
-		return true, nil
+		return created, nil
 	case api.Retain:
 		if !exists {
 			return true, nil

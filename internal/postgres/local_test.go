@@ -39,6 +39,7 @@ func TestPreviewRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(provider.Close)
 	first := preview("one", "delete")
 	second := preview("two", api.Retain)
 	first.Status.PostgresTarget, err = provider.Target(first)
@@ -63,6 +64,7 @@ func TestPreviewRoles(t *testing.T) {
 	checkDenied(t, two, one)
 	ensure(t, provider, first, true)
 	checkDrift(t, provider, cluster, first, one)
+	checkMissingRetained(t, provider, cluster, second, two)
 	checkRow(t, one)
 	checkRotation(t, file, cluster, first, one)
 	remove(t, provider, first, false)
@@ -72,6 +74,32 @@ func TestPreviewRoles(t *testing.T) {
 	if len(cluster.records) != 4 {
 		t.Fatal("wrong database retention")
 	}
+}
+
+func checkMissingRetained(
+	t *testing.T,
+	provider *postgres.Provider,
+	cluster *fixture,
+	service api.Service,
+	dsn string,
+) {
+	t.Helper()
+	service.Status.PostgresBound = true
+	role := strings.TrimPrefix(parse(t, dsn).Path, "/")
+	path := "/apis/postgresql.cnpg.io/v1/namespaces/postgres/databases/" + strings.Replace(
+		role,
+		"_",
+		"-",
+		1,
+	)
+	record := cluster.records[path]
+	delete(cluster.records, path)
+	ready, err := provider.Ensure(service)
+	if ready || !postgres.Terminal(err) || cluster.records[path] != nil {
+		t.Fatal("silently recreated a retained database")
+	}
+	cluster.records[path] = record
+	ensure(t, provider, service, true)
 }
 
 func checkDrift(
@@ -95,7 +123,11 @@ func checkDrift(
 	}
 	cluster.records[secret] = original
 	role := strings.TrimPrefix(parse(t, dsn).Path, "/")
+	ensure(t, provider, service, true)
 	cluster.sql("ALTER ROLE " + pq.QuoteIdentifier(role) + " NOLOGIN")
+	ensure(t, provider, service, true)
+	checkDenied(t, dsn, dsn)
+	service.Metadata.ResourceVersion = "changed"
 	ensure(t, provider, service, true)
 	path := "/apis/postgresql.cnpg.io/v1/namespaces/postgres/databases/" + strings.Replace(
 		role,
@@ -152,6 +184,21 @@ func checkRotation(
 	rotated, err := postgres.Load(path, "preview", cluster)
 	if err != nil {
 		t.Fatal(err)
+	}
+	t.Cleanup(rotated.Close)
+	target["systemId"] = "0"
+	encoded, err = json.Marshal(config)
+	if err != nil || os.WriteFile(path, encoded, 0o600) != nil {
+		t.Fatal("write fixture config")
+	}
+	invalid, err := postgres.Load(path, "preview", cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(invalid.Close)
+	fingerprint, err := invalid.Target(service)
+	if fingerprint != "" || !postgres.Terminal(err) {
+		t.Fatal("pinned an unverified system identifier")
 	}
 	ensure(t, rotated, service, true)
 	checkDenied(t, original, original)

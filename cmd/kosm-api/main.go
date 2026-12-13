@@ -22,7 +22,8 @@ var errConfiguration = errors.New(
 )
 
 func (s server) allowed(spec api.Spec) bool {
-	return api.ValidPostgres(spec.Postgres, spec.Retention) &&
+	return (!spec.PostgresPaused || spec.Postgres != "") &&
+		api.ValidPostgres(spec.Postgres, spec.Retention) &&
 		(spec.Postgres == "" || slices.Contains(s.clusters, spec.Postgres))
 }
 

@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/markmelix/kosm/internal/api"
 )
 
@@ -47,7 +49,16 @@ func (stub *bindingStub) Do(method, path, _ string, input, _ any) error {
 		return errUnavailable
 	}
 	data, err := json.Marshal(input)
-	if err != nil || json.Unmarshal(data, &stub.service) != nil {
+	if err != nil {
+		return errUnavailable
+	}
+	before, err := json.Marshal(stub.service)
+	if err != nil {
+		return errUnavailable
+	}
+	after, err := jsonpatch.MergePatch(before, data)
+	stub.service = api.Service{}
+	if err != nil || json.Unmarshal(after, &stub.service) != nil {
 		return errUnavailable
 	}
 
@@ -125,5 +136,93 @@ func checkFinalizers(t *testing.T, stub *bindingStub, step func()) {
 	step()
 	if stub.removed != 2 || !slices.Equal(service.Metadata.Finalizers, []string{"other"}) {
 		t.Fatal("unexpected finalizers")
+	}
+}
+
+func TestReleaseHistoryMergePatch(t *testing.T) {
+	t.Parallel()
+	var stub bindingStub
+	var platform controller
+	platform.client = &stub
+	var resumed api.Spec
+	resumed.Image = "v2"
+	resumed.Postgres = "test"
+	resumed.Retention = api.Retain
+	paused := resumed
+	paused.Image = "v1"
+	paused.PostgresPaused = true
+	stub.service.Metadata.Name = "demo"
+	stub.service.Status.Current = &paused
+	stub.service.Status.Previous = &resumed
+	stub.service.Spec = resumed
+	status := stub.service.Status
+	status.Current = &resumed
+	status.Previous = &paused
+	err := platform.writeStatus("/services", stub.service, status)
+	if err != nil || *stub.service.Status.Current != stub.service.Spec ||
+		*stub.service.Status.Previous != paused {
+		t.Fatal("resume left stale release fields")
+	}
+	status.Previous = &resumed
+	err = platform.writeStatus("/services", stub.service, status)
+	if err != nil || *stub.service.Status.Previous != resumed {
+		t.Fatal("previous release remained paused")
+	}
+}
+
+type slowBinding struct {
+	bindingStub
+
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (stub *slowBinding) Ensure(api.Service) (bool, error) {
+	close(stub.started)
+	<-stub.resume
+
+	return false, errUnavailable
+}
+
+func TestBindingRetryAfterCompletion(t *testing.T) {
+	t.Parallel()
+	var stub slowBinding
+	stub.started = make(chan struct{})
+	stub.resume = make(chan struct{})
+	var platform controller
+	platform.postgres = &stub
+	platform.client = &stub
+	platform.imagePrefix = "registry"
+	var service api.Service
+	service.Metadata.Name = "demo"
+	service.Metadata.UID = "uid"
+	service.Metadata.ResourceVersion = "17"
+	service.Metadata.Finalizers = []string{databaseFinalizer}
+	service.Spec.Postgres = "test"
+	service.Spec.Retention = api.Retain
+	service.Spec.Image = "registry/demo@sha256:" + strings.Repeat("a", 64)
+	service.Status.Phase = phaseProgressing
+	retries := map[string]retry{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		platform.syncBindings("/services", []api.Service{service}, retries)
+	}()
+	select {
+	case <-stub.started:
+	case <-done:
+		t.Fatal("missing provisioning attempt")
+	}
+	completed := time.Now()
+	close(stub.resume)
+	<-done
+	next := retries[service.Metadata.UID]
+	if next.delay == 0 || next.after.Before(completed.Add(next.delay)) {
+		t.Fatal("retry started before completion")
+	}
+	service.Status.Phase = phaseFailed
+	terminal := next.next(service)
+	if terminal.delay != time.Minute || terminal.delay <= next.delay {
+		t.Fatal("terminal error retried too quickly")
 	}
 }

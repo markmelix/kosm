@@ -127,6 +127,8 @@ Mount controller-only JSON at `KOSM_POSTGRES_CONFIG`. Set `sameUserIsolationVeri
 
 #### Rotation and recovery
 
+The controller verifies the writer identity before pinning the target. For an unchanged healthy service it checks Kubernetes resources every poll and rechecks SQL login and ownership every three minutes. Each target has at most four provisioner connections. If a previously bound retained Database resource disappears, restore the original data and resource before resuming; the controller will not create an empty replacement.
+
 Back up the derivation key securely. Restart the controller with updated configuration, avoiding overlapping controllers. For CA rotation, distribute an overlapping trust bundle before changing the server certificate. A DSN or CA change creates a new immutable Secret and rolls the Deployment. Changing the key resets passwords; schedule downtime because old pods may lose access before the rollout finishes. Old Secrets remain until service deletion.
 
 Rollback to an image without PostgreSQL pauses provisioning and omits the binding from the pod. It does not delete data. Redeploy with the same cluster and retention to resume. On destroy, `retain` disables login and drains sessions but leaves the database and owner for operator recovery. A new service gets a fresh identity. `delete` also requests CNPG deletion before dropping the role.

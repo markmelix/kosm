@@ -26,6 +26,28 @@ func (c controller) requiresRegistration(service api.Service) bool {
 		!slices.Contains(service.Metadata.Finalizers, databaseFinalizer)
 }
 
+func (c controller) register(path string, service api.Service) error {
+	if service.Status.PostgresTarget == "" {
+		status := service.Status
+		status.Phase = phaseProgressing
+		status.Message = "Verifying PostgreSQL target"
+		targetID, err := c.postgres.Target(service)
+		if err != nil {
+			status.Message = err.Error()
+			if postgres.Terminal(err) {
+				status.Phase = phaseFailed
+			}
+			status.ObservedGeneration = service.Metadata.Generation
+		}
+		status.PostgresTarget = targetID
+
+		return c.writeStatus(path, service, status)
+	}
+	finalizers := append(slices.Clone(service.Metadata.Finalizers), databaseFinalizer)
+
+	return c.setFinalizers(path, service, finalizers)
+}
+
 func (c controller) bind(service api.Service, status *api.Status) (string, string) {
 	if !api.ValidPostgres(service.Spec.Postgres, service.Spec.Retention) ||
 		!c.postgres.Allows(service.Spec.Postgres) {
@@ -43,6 +65,7 @@ func (c controller) bind(service api.Service, status *api.Status) (string, strin
 		return phaseProgressing, "Waiting for the PostgreSQL database"
 	}
 	status.PostgresReady = true
+	status.PostgresBound = true
 
 	return "", ""
 }

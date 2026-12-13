@@ -24,6 +24,8 @@ spec:
               type: object
               required: [image, port]
               x-kubernetes-validations:
+                - rule: "!has(self.postgresPaused) || !self.postgresPaused || has(self.postgres)"
+                  message: Only an existing PostgreSQL binding can be paused
                 - rule: "has(self.postgres) == has(self.retention)"
                   message: Set both postgres and retention or neither
                 - rule: "!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)"
@@ -51,6 +53,8 @@ spec:
               properties:
                 postgresTarget:
                   type: string
+                postgresBound:
+                  type: boolean
                 postgresReady:
                   type: boolean
                 observedGeneration:
