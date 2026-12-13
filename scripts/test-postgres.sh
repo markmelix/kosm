@@ -12,15 +12,14 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$PGDATA/server.key" -
 cat >"$PGDATA/pg_hba.conf" <<'HBA'
 local all all trust
 hostssl postgres kosm_provisioner 127.0.0.1/32 scram-sha-256
-hostssl sameuser +kosm_apps 127.0.0.1/32 scram-sha-256
-host all +kosm_apps all reject
+hostssl sameuser /^kosm_[0-9a-f]{32}$ 127.0.0.1/32 scram-sha-256
+host all /^kosm_[0-9a-f]{32}$ all reject
 HBA
 pg_ctl -l "$tmp/log" -o "-k $tmp -h 127.0.0.1 -p $PGPORT -c ssl=on" start >/dev/null
 trap 'pg_ctl -m fast stop >/dev/null && rm -rf "$tmp"' EXIT
 test_key=$(openssl rand -hex 32)
 psql -Xq -v ON_ERROR_STOP=1 <<SQL
-CREATE ROLE kosm_provisioner LOGIN PASSWORD '$test_key';
-\i install/postgres.sql
+CREATE ROLE kosm_provisioner LOGIN CREATEROLE PASSWORD '$test_key';
 SQL
 export KOSM_LOCAL_TEST_CA="$PGDATA/server.crt"
 export KOSM_LOCAL_TEST_CONFIG="$tmp/config.json"

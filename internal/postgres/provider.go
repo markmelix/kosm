@@ -197,13 +197,85 @@ func (cfg target) role(binding, proof string) (bool, error) {
 	defer func() { _ = record.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
 	defer cancel()
-	var ready bool
-	row := record.QueryRowContext(ctx, "SELECT kosm.reconcile_role($1,$2)", binding, proof)
-	if row.Scan(&ready) != nil {
+	transaction, err := record.BeginTx(ctx, nil)
+	if err != nil {
+		return false, errRole
+	}
+	defer func() { _ = transaction.Rollback() }()
+	ready, err := reconcileRole(ctx, transaction, principalPrefix+binding, proof)
+	if err != nil || transaction.Commit() != nil {
 		return false, errRole
 	}
 
 	return ready, nil
+}
+
+func reconcileRole(ctx context.Context, transaction *sql.Tx, name, proof string) (bool, error) {
+	_, err := transaction.ExecContext(
+		ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+		name,
+	)
+	if err != nil {
+		return false, errRole
+	}
+	const inspect = `SELECT r.oid IS NOT NULL, d.oid IS NOT NULL,
+ (r.oid IS NULL OR EXISTS (SELECT FROM pg_auth_members m WHERE m.roleid=r.oid
+ AND m.member=current_user::regrole AND m.admin_option AND pg_has_role(r.oid,'USAGE')))
+ AND (d.oid IS NULL OR d.datdba IS NOT DISTINCT FROM r.oid)
+ FROM (SELECT $1::text AS principal) p
+ LEFT JOIN pg_roles r ON r.rolname=p.principal
+ LEFT JOIN pg_database d ON d.datname=p.principal`
+	var exists, created, managed bool
+	err = transaction.QueryRowContext(ctx, inspect, name).Scan(&exists, &created, &managed)
+	if err != nil || !managed {
+		return false, errRole
+	}
+	role := pq.QuoteIdentifier(name)
+	switch proof {
+	case "retain":
+		if !exists {
+			return true, nil
+		}
+
+		return true, execute(ctx, transaction, "ALTER ROLE "+role+" NOLOGIN PASSWORD NULL")
+	case "":
+		if created || !exists {
+			return !created, nil
+		}
+
+		return true, execute(ctx, transaction, "DROP ROLE "+role)
+	default:
+		if !exists {
+			return false, execute(
+				ctx,
+				transaction,
+				"SET LOCAL createrole_self_grant = 'inherit'",
+				"CREATE ROLE "+role+" NOLOGIN NOINHERIT",
+			)
+		}
+		if !created {
+			return false, nil
+		}
+
+		return true, execute(
+			ctx,
+			transaction,
+			"REVOKE ALL ON DATABASE "+role+" FROM PUBLIC",
+			"ALTER ROLE "+role+" LOGIN PASSWORD "+pq.QuoteLiteral(proof),
+		)
+	}
+}
+
+func execute(ctx context.Context, transaction *sql.Tx, statements ...string) error {
+	for _, statement := range statements {
+		_, err := transaction.ExecContext(ctx, statement)
+		if err != nil {
+			return errRole
+		}
+	}
+
+	return nil
 }
 
 type object = map[string]any
