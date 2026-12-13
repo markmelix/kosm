@@ -73,6 +73,11 @@ operations:
     profile: go
     run: &test-command just test
 
+  integration:
+    title: Kubernetes integration tests
+    profile: go
+    run: just test-integration
+
   format:
     title: Go formatting
     profile: go
@@ -159,6 +164,7 @@ flows:
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
@@ -177,6 +183,7 @@ flows:
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }

@@ -64,6 +64,14 @@
         },
         {
           "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
+        },
+        {
+          "checkpoint": {},
           "id": "format",
           "needs": [
             "graph-entry"
@@ -222,6 +230,14 @@
         },
         {
           "checkpoint": {},
+          "id": "integration",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "integration"
+        },
+        {
+          "checkpoint": {},
           "id": "format",
           "needs": [
             "graph-entry"
@@ -273,7 +289,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "bc9639e38d20fc31cf5b15c909e881d1317ab2c6a231846663cae3225299a1f9",
+  "graphDigest": "3b6de1401e20a31fd2cd7b4d7b15c189ae664e15c9333098a7e52ed0733de53d",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -412,6 +428,30 @@
         "run": "just qg validate"
       },
       "title": "Validate quality graph"
+    },
+    "integration": {
+      "diffOnly": false,
+      "env": {},
+      "id": "integration",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just test-integration"
+      },
+      "title": "Kubernetes integration tests"
     },
     "kustomize": {
       "diffOnly": false,
