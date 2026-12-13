@@ -273,7 +273,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "dc5975674ee369fef9e7166984849fb77c954cac4396666505c92b5875318a7d",
+  "graphDigest": "0564f9a6af0303b332f1ace42c5c0fc357efe35b437a0da3a560a1dad39c148f",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -756,7 +756,7 @@
         {
           "uses": "actions/setup-go@v7",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]
@@ -880,7 +880,7 @@
         {
           "uses": "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
           "with": {
-            "go-version": "1.26.10"
+            "go-version": "1.26.12"
           }
         }
       ]
