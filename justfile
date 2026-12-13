@@ -5,6 +5,18 @@ kustomize := 'go run sigs.k8s.io/kustomize/kustomize/v5@v5.8.2'
 build:
     go build ./...
 
+lint-py:
+    uvx ruff==0.17.5 check .
+
+fmt-py:
+    uvx ruff==0.17.5 format .
+
+fmt-py-check:
+    uvx ruff==0.17.5 format --check .
+
+lint-dockerfile:
+    uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning Dockerfile Dockerfile.api
+
 links-check:
     lychee --config lychee.toml .
 
@@ -43,12 +55,12 @@ fuzz:
 test:
     go test ./...
 
-fmt: fmt-go fmt-shell fmt-md fmt-yaml fmt-toml
+fmt: fmt-go fmt-shell fmt-md fmt-yaml fmt-toml fmt-py
 
 fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check: fmt-go-check fmt-shell-check fmt-md-check fmt-yaml-check fmt-toml-check
+fmt-check: fmt-go-check fmt-shell-check fmt-md-check fmt-yaml-check fmt-toml-check fmt-py-check
 
 fmt-go-check:
     {{golangci}} fmt --diff ./...
@@ -97,3 +109,6 @@ release-minor:
 
 release-major:
     bash scripts/release.sh tag major
+
+test-integration:
+    bash tests/run.sh

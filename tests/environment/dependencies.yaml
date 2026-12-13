@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dex
+spec:
+  selector: { app: dex }
+  ports:
+    - port: 5556
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dex
+  labels: { app: dex }
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: dex
+      image: ghcr.io/dexidp/dex:v2.43.1
+      args: ["dex", "serve", "/config/dex.yaml"]
+      readinessProbe:
+        httpGet:
+          scheme: HTTPS
+          port: 5556
+          path: /.well-known/openid-configuration
+      volumeMounts:
+        - name: config
+          mountPath: /config
+        - name: tls
+          mountPath: /tls
+  volumes:
+    - name: config
+      configMap: { name: dex-config }
+    - name: tls
+      secret: { secretName: dex-tls }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kosm-buildkit
+spec:
+  selector: { app: buildkit }
+  ports:
+    - port: 1234
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: buildkit
+  labels: { app: buildkit }
+spec:
+  hostNetwork: true
+  automountServiceAccountToken: false
+  containers:
+    - name: buildkit
+      image: moby/buildkit:v0.27.1
+      securityContext:
+        privileged: true
+      args:
+        - --addr=unix:///run/buildkit/buildkitd.sock
+        - --addr=tcp://0.0.0.0:1234
+        - --tlscacert=/tls/ca.crt
+        - --tlscert=/tls/tls.crt
+        - --tlskey=/tls/tls.key
+      readinessProbe:
+        exec:
+          command: [buildctl, debug, workers]
+      volumeMounts:
+        - name: tls
+          mountPath: /tls
+  volumes:
+    - name: tls
+      secret: { secretName: buildkit-tls }

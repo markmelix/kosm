@@ -53,7 +53,13 @@ TOML checks use uv to run a pinned version of Taplo.
 
 Run `just fuzz` for a 15-second native Go fuzz test of build context extraction. `just test` also runs the seed cases.
 
+Run `just lint-py` for strict Ruff linting and `just fmt-py-check` for a read-only Python format check. `just fmt` also formats Python.
+
+With uv installed, use `just lint-dockerfile` to lint `Dockerfile` and `Dockerfile.api` with Hadolint. No project images are built.
+
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
+
+Run `just test-integration` for the [isolated Kubernetes integration suite](tests/README.md).
 
 Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.
 
