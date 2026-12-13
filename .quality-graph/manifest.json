@@ -53,6 +53,14 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "yaml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "yaml-check"
         }
       ],
       "presentation": "none",
@@ -155,13 +163,21 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "yaml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "yaml-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "3fa0e8ecf16ce663e6e3e98ef92389fb09d9fcec19975331f3271155bff92121",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -249,7 +265,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just fmt-check"
+        "run": "just fmt-go-check"
       },
       "title": "Go formatting"
     },
@@ -432,6 +448,30 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "yaml-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "yaml-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "node",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-yaml fmt-yaml-check"
+      },
+      "title": "YAML lint and formatting"
     }
   },
   "profiles": {
@@ -501,6 +541,35 @@
         },
         {
           "uses": "astral-sh/setup-uv@v10.4.0"
+        }
+      ]
+    },
+    "node": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "astral-sh/setup-uv@v10.4.0"
+        },
+        {
+          "uses": "actions/setup-node@v6",
+          "with": {
+            "node-version": "24"
+          }
         }
       ]
     },

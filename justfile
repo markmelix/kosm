@@ -31,11 +31,24 @@ lint:
 test:
     go test ./...
 
-fmt:
+fmt: fmt-go fmt-yaml
+
+fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check:
+fmt-check: fmt-go-check fmt-yaml-check
+
+fmt-go-check:
     {{golangci}} fmt --diff ./...
+
+lint-yaml:
+    python3 scripts/run-on-files.py .yaml,.yml uvx yamllint==1.38.0
+
+fmt-yaml:
+    python3 scripts/run-on-files.py .yaml,.yml npx --yes prettier@3.10.2 --write
+
+fmt-yaml-check:
+    python3 scripts/run-on-files.py .yaml,.yml npx --yes prettier@3.10.2 --check
 
 release-patch:
     bash scripts/release.sh tag patch
