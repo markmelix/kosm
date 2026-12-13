@@ -51,6 +51,8 @@ YAML checks use Node.js 24, npm, and uv. Quality Graph validates its generated w
 
 TOML checks use uv to run a pinned version of Taplo.
 
+Run `just test-race` to run the Go tests with the race detector. This requires a supported platform with cgo enabled and a C compiler.
+
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
 
 Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.

@@ -40,6 +40,9 @@ lint:
 test:
     go test ./...
 
+test-race:
+    go test -race ./...
+
 fmt: fmt-go fmt-shell fmt-md fmt-yaml fmt-toml
 
 fmt-go:
