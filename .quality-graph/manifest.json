@@ -72,6 +72,14 @@
         },
         {
           "checkpoint": {},
+          "id": "fuzz",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
           "id": "integration",
           "needs": [
             "graph-entry"
@@ -246,6 +254,14 @@
         },
         {
           "checkpoint": {},
+          "id": "fuzz",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "fuzz"
+        },
+        {
+          "checkpoint": {},
           "id": "integration",
           "needs": [
             "graph-entry"
@@ -305,7 +321,7 @@
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "7adfe35dd0a5c08d2c024a2c94f78546b343251240e9e8cbd52c7e03cb00044f",
+  "graphDigest": "9378d9d68185a573b0417ef90ce29256c6538ef60c66d3525323451531c2f67c",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -420,6 +436,30 @@
         "run": "just fmt-go-check"
       },
       "title": "Go formatting"
+    },
+    "fuzz": {
+      "diffOnly": false,
+      "env": {},
+      "id": "fuzz",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "go",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just fuzz"
+      },
+      "title": "Go fuzz build context"
     },
     "graph-entry": {
       "diffOnly": false,

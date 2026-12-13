@@ -73,6 +73,11 @@ operations:
     profile: go
     run: &test-command just test
 
+  fuzz:
+    title: Go fuzz build context
+    profile: go
+    run: just fuzz
+
   integration:
     title: Kubernetes integration tests
     profile: go
@@ -170,6 +175,7 @@ flows:
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
@@ -190,6 +196,7 @@ flows:
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }

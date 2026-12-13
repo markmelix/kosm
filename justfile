@@ -49,6 +49,9 @@ qg *args:
 lint:
     {{golangci}} run ./...
 
+fuzz:
+    go test -run=^$ -fuzz=^FuzzExtract$ -fuzztime=15s -parallel=2 ./internal/buildcontext
+
 test:
     go test ./...
 
