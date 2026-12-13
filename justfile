@@ -5,6 +5,9 @@ kustomize := 'go run sigs.k8s.io/kustomize/kustomize/v5@v5.8.2'
 build:
     go build ./...
 
+lint-dockerfile:
+    uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning Dockerfile Dockerfile.api
+
 links-check:
     lychee --config lychee.toml .
 
