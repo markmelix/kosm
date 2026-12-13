@@ -53,6 +53,14 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
         }
       ],
       "presentation": "none",
@@ -155,13 +163,21 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "md-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "md-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "247b937a557fb67550ef86515db8aeba21fa245aca113c277bf2e608283def79",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -249,7 +265,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just fmt-check"
+        "run": "just fmt-go-check"
       },
       "title": "Go formatting"
     },
@@ -300,6 +316,30 @@
         "run": "just lint"
       },
       "title": "Go lint"
+    },
+    "md-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "md-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "node",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-md fmt-md-check"
+      },
+      "title": "Markdown lint and formatting"
     },
     "release-graph-entry": {
       "diffOnly": false,
@@ -501,6 +541,35 @@
         },
         {
           "uses": "astral-sh/setup-uv@v10.4.0"
+        }
+      ]
+    },
+    "node": {
+      "env": {},
+      "permissions": {
+        "contents": "read"
+      },
+      "runner": "ubuntu-latest",
+      "services": {},
+      "setup": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "fetch-depth": "0",
+            "persist-credentials": "false"
+          }
+        },
+        {
+          "uses": "extractions/setup-just@v3"
+        },
+        {
+          "uses": "astral-sh/setup-uv@v10.4.0"
+        },
+        {
+          "uses": "actions/setup-node@v6",
+          "with": {
+            "node-version": "24"
+          }
         }
       ]
     },

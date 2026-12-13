@@ -31,11 +31,24 @@ lint:
 test:
     go test ./...
 
-fmt:
+fmt: fmt-go fmt-md
+
+fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check:
+fmt-check: fmt-go-check fmt-md-check
+
+fmt-go-check:
     {{golangci}} fmt --diff ./...
+
+lint-md:
+    python3 scripts/run-on-files.py .md npx --yes markdownlint-cli@0.50.1
+
+fmt-md:
+    python3 scripts/run-on-files.py .md npx --yes prettier@3.10.2 --write
+
+fmt-md-check:
+    python3 scripts/run-on-files.py .md npx --yes prettier@3.10.2 --check
 
 release-patch:
     bash scripts/release.sh tag patch
