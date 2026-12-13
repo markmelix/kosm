@@ -97,3 +97,6 @@ release-minor:
 
 release-major:
     bash scripts/release.sh tag major
+
+test-integration:
+    bash tests/run.sh

@@ -1,0 +1,91 @@
+package integration_test
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/docker/docker/api/types/container"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+)
+
+func TestIntegration(t *testing.T) {
+	cluster := os.Getenv("KOSM_TEST_CLUSTER")
+	if cluster == "" {
+		config := os.Getenv("KOSM_TEST_KUBECONFIG")
+		if config == "" {
+			t.Skip("use just test-integration or select a disposable fixture with KOSM_TEST_KUBECONFIG")
+		}
+		t.Setenv("KUBECONFIG", config)
+	} else {
+		provision(t, cluster)
+	}
+	t.Setenv("KOSM_LEGACY", "1")
+	t.Setenv("KOSM_NAMESPACE", "kosm-test")
+	t.Run("API", testAPI)
+	t.Run("RejectWrongRepository", testWrongRepository)
+	t.Run("ServiceLifecycle", testServiceLifecycle)
+}
+
+func provision(t *testing.T, cluster string) {
+	t.Helper()
+	if os.Getenv("KUBECONFIG") == "" || run(t, "kubectl", "config", "current-context") != "kind-"+cluster {
+		t.Fatal("expected isolated kind context")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	defer cancel()
+	registry, err := testcontainers.Run(ctx, "registry:2.8.3",
+		testcontainers.WithHostConfigModifier(func(host *container.HostConfig) {
+			host.NetworkMode = container.NetworkMode("container:" + cluster + "-control-plane")
+		}), testcontainers.WithEnv(map[string]string{"REGISTRY_HTTP_ADDR": "127.0.0.1:5000"}),
+		testcontainers.WithWaitStrategy(wait.ForLog("listening on 127.0.0.1:5000")))
+	testcontainers.CleanupContainer(t, registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		for _, args := range [][]string{{"get", "pods", "-o", "wide"}, {"get", "events", "--sort-by=.lastTimestamp"}, {"logs", "deployment/kosm-controller"}, {"logs", "deployment/kosm-api"}, {"logs", "dex"}, {"logs", "buildkit"}} {
+			cmd := exec.Command("kubectl", append([]string{"--request-timeout=5s", "-n", "kosm-test"}, args...)...)
+			data, _ := cmd.CombinedOutput()
+			t.Log(string(data))
+		}
+	})
+	cmd := exec.CommandContext(ctx, "bash", "install.sh")
+	cmd.Dir = "../environment"
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func run(t *testing.T, command string, args ...string) string {
+	t.Helper()
+	return input(t, "", command, args...)
+}
+
+func input(t *testing.T, stdin, command string, args ...string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, command, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stderr = os.Stderr
+	data, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%s %v: %v", command, args, err)
+	}
+	return strings.TrimSpace(string(data))
+}
+
+func kube(t *testing.T, args ...string) string {
+	t.Helper()
+	return run(t, "kubectl", append([]string{"-n", "kosm-test"}, args...)...)
+}

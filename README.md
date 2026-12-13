@@ -55,6 +55,8 @@ With uv installed, use `just lint-dockerfile` to lint `Dockerfile` and `Dockerfi
 
 Install Lychee 0.24.2 and run `just links-check` to check local references and public URLs across documentation, source, and configuration files.
 
+Run `just test-integration` for the [isolated Kubernetes integration suite](tests/README.md).
+
 Run `just kustomize-check` to render both `install` and `install-remote` without applying anything to a cluster.
 
 If you edit `qg.yaml`, regenerate the CI files with `just qg generate` and check them with `just qg validate`.
