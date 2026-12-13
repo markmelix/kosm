@@ -42,13 +42,13 @@ fmt-go-check:
     {{golangci}} fmt --diff ./...
 
 lint-md:
-    python3 scripts/run-on-files.py .md npx --yes markdownlint-cli@0.50.1
+    npx --yes markdownlint-cli@0.50.1 --dot --ignore-path .gitignore "**/*.md"
 
 fmt-md:
-    python3 scripts/run-on-files.py .md npx --yes prettier@3.10.2 --write
+    npx --yes prettier@3.10.2 --write "**/*.md"
 
 fmt-md-check:
-    python3 scripts/run-on-files.py .md npx --yes prettier@3.10.2 --check
+    npx --yes prettier@3.10.2 --check "**/*.md"
 
 release-patch:
     bash scripts/release.sh tag patch
