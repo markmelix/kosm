@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kosm-test
+resources:
+  - ../../install-remote
+  - dependencies.yaml
+configMapGenerator:
+  - name: kosm-builder
+    literals:
+      - address=tcp://kosm-buildkit:1234
+  - name: dex-config
+    files: [dex.yaml]
+patches:
+  - path: controller.yaml
+  - path: api.yaml
+  - target:
+      kind: Ingress
+      name: kosm-api
+    patch: |-
+      - op: remove
+        path: /metadata/annotations
+      - op: remove
+        path: /spec/tls
+      - op: replace
+        path: /spec/rules/0/host
+        value: api.kosm.test

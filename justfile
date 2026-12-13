@@ -14,6 +14,9 @@ fmt-py:
 fmt-py-check:
     uvx ruff==0.17.5 format --check .
 
+lint-dockerfile:
+    uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning Dockerfile Dockerfile.api
+
 links-check:
     lychee --config lychee.toml .
 
@@ -103,3 +106,6 @@ release-minor:
 
 release-major:
     bash scripts/release.sh tag major
+
+test-integration:
+    bash tests/run.sh
