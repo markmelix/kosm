@@ -53,6 +53,14 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "toml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "toml-check"
         }
       ],
       "presentation": "none",
@@ -155,13 +163,21 @@
             "graph-entry"
           ],
           "operation": "format"
+        },
+        {
+          "checkpoint": {},
+          "id": "toml-check",
+          "needs": [
+            "graph-entry"
+          ],
+          "operation": "toml-check"
         }
       ],
       "presentation": "github-pr",
       "trigger": "pull-request"
     }
   },
-  "graphDigest": "d8f39f2addb9b86fa1b66cdf0194327c644c0d961a30ebd4d963c3b021e344ba",
+  "graphDigest": "590572a153f2e5519f0c66a5c7f440e3b7735065ea6d5c3babc70297e0c60d8f",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -249,7 +265,7 @@
         "adapter": "exit-code"
       },
       "step": {
-        "run": "just fmt-check"
+        "run": "just fmt-go-check"
       },
       "title": "Go formatting"
     },
@@ -432,6 +448,30 @@
         "run": "just test"
       },
       "title": "Go tests"
+    },
+    "toml-check": {
+      "diffOnly": false,
+      "env": {},
+      "id": "toml-check",
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "graph",
+      "result": {
+        "adapter": "exit-code"
+      },
+      "step": {
+        "run": "just lint-toml fmt-toml-check"
+      },
+      "title": "TOML lint and formatting"
     }
   },
   "profiles": {

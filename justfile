@@ -31,11 +31,24 @@ lint:
 test:
     go test ./...
 
-fmt:
+fmt: fmt-go fmt-toml
+
+fmt-go:
     {{golangci}} fmt ./...
 
-fmt-check:
+fmt-check: fmt-go-check fmt-toml-check
+
+fmt-go-check:
     {{golangci}} fmt --diff ./...
+
+lint-toml:
+    python3 scripts/run-on-files.py .toml uvx taplo==0.9.3 lint
+
+fmt-toml:
+    python3 scripts/run-on-files.py .toml uvx taplo==0.9.3 format
+
+fmt-toml-check:
+    python3 scripts/run-on-files.py .toml uvx taplo==0.9.3 format --check
 
 release-patch:
     bash scripts/release.sh tag patch
