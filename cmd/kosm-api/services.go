@@ -50,6 +50,11 @@ func (s server) put(w http.ResponseWriter, r *http.Request) {
 
 func (s server) apply(w http.ResponseWriter, r *http.Request, release api.ReleaseRequest) {
 	name := r.PathValue("name")
+	if !s.allowed(release.Spec) {
+		http.Error(w, "Invalid or unavailable PostgreSQL target", http.StatusBadRequest)
+
+		return
+	}
 	if release.Port < 1 || release.Port > 65535 ||
 		!api.ValidImage(release.Image, s.registry, name) {
 		http.Error(

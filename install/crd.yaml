@@ -23,7 +23,23 @@ spec:
             spec:
               type: object
               required: [image, port]
+              x-kubernetes-validations:
+                - rule: "!has(self.postgresPaused) || !self.postgresPaused || has(self.postgres)"
+                  message: Only an existing PostgreSQL binding can be paused
+                - rule: "has(self.postgres) == has(self.retention)"
+                  message: Set both postgres and retention or neither
+                - rule: "!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)"
+                  message: An existing database binding and retention policy cannot change
               properties:
+                postgresPaused:
+                  type: boolean
+                postgres:
+                  type: string
+                  maxLength: 63
+                  pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$"
+                retention:
+                  type: string
+                  enum: [retain, delete]
                 image:
                   type: string
                   maxLength: 255
@@ -35,6 +51,12 @@ spec:
             status:
               type: object
               properties:
+                postgresTarget:
+                  type: string
+                postgresBound:
+                  type: boolean
+                postgresReady:
+                  type: boolean
                 observedGeneration:
                   type: integer
                   format: int64
@@ -49,6 +71,12 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    postgresPaused:
+                      type: boolean
+                    postgres:
+                      type: string
+                    retention:
+                      type: string
                     image:
                       type: string
                     port:
@@ -57,6 +85,12 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    postgresPaused:
+                      type: boolean
+                    postgres:
+                      type: string
+                    retention:
+                      type: string
                     image:
                       type: string
                     port:

@@ -24,7 +24,7 @@ profiles:
     setup:
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.10"
+          go-version: "1.26.12"
   node:
     extends: graph
     setup:
@@ -54,7 +54,7 @@ profiles:
     setup:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: "1.26.10"
+          go-version: "1.26.12"
 operations:
   graph-entry:
     title: Validate quality graph
@@ -72,6 +72,11 @@ operations:
     title: Go tests
     profile: go
     run: &test-command just test
+
+  fuzz:
+    title: Go fuzz build context
+    profile: go
+    run: just fuzz
 
   integration:
     title: Kubernetes integration tests
@@ -112,6 +117,16 @@ operations:
     title: Kustomize build
     profile: go
     run: just kustomize-check
+
+  go-vuln:
+    title: Go vulnerabilities
+    profile: go
+    run: just vuln-check
+
+  python-check:
+    title: Python lint and formatting
+    profile: graph
+    run: just lint-py fmt-py-check
 
   dockerfile-lint:
     title: Dockerfile lint
@@ -166,9 +181,12 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      go-vuln: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
       e2e: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
@@ -186,9 +204,12 @@ flows:
       graph-entry: {}
       build: { needs: [graph-entry] }
       links: { needs: [graph-entry] }
+      go-vuln: { needs: [graph-entry] }
+      python-check: { needs: [graph-entry] }
       dockerfile-lint: { needs: [graph-entry] }
       lint: { needs: [graph-entry] }
       test: { needs: [graph-entry] }
+      fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
       e2e: { needs: [graph-entry] }
       format: { needs: [graph-entry] }

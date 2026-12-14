@@ -38,7 +38,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+          graph-digest: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -65,7 +65,7 @@ jobs:
       QG_OPERATION_ID: release-graph-entry
       QG_NODE_ID: graph-entry
       QG_NODE_TITLE: Validate quality graph (graph-entry)
-      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+      QG_GRAPH_DIGEST: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
   lint:
     name: Go lint (lint)
     runs-on: ubuntu-latest
@@ -79,7 +79,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.26.10
+          go-version: 1.26.12
       - run: just lint
         name: Run Go lint (lint)
         id: quality-command
@@ -95,7 +95,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+          graph-digest: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -124,7 +124,7 @@ jobs:
       QG_OPERATION_ID: release-lint
       QG_NODE_ID: lint
       QG_NODE_TITLE: Go lint (lint)
-      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+      QG_GRAPH_DIGEST: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
   test:
     name: Go tests (test)
     runs-on: ubuntu-latest
@@ -138,7 +138,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.26.10
+          go-version: 1.26.12
       - run: just test
         name: Run Go tests (test)
         id: quality-command
@@ -154,7 +154,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+          graph-digest: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -183,7 +183,7 @@ jobs:
       QG_OPERATION_ID: release-test
       QG_NODE_ID: test
       QG_NODE_TITLE: Go tests (test)
-      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+      QG_GRAPH_DIGEST: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
   draft:
     name: Draft GitHub release
     runs-on: ubuntu-latest
@@ -197,7 +197,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.26.10
+          go-version: 1.26.12
       - name: Build CLI archives
         run: bash scripts/release.sh prepare "$GITHUB_REF_NAME"
       - name: Create or refresh the draft
@@ -215,7 +215,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ job.status }}
-          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+          graph-digest: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -245,7 +245,7 @@ jobs:
       QG_OPERATION_ID: draft
       QG_NODE_ID: draft
       QG_NODE_TITLE: Draft GitHub release
-      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+      QG_GRAPH_DIGEST: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
   release-notes:
     name: Summarize release notes
     runs-on: ubuntu-latest
@@ -276,7 +276,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ job.status }}
-          graph-digest: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+          graph-digest: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -305,4 +305,4 @@ jobs:
       QG_OPERATION_ID: release-notes
       QG_NODE_ID: release-notes
       QG_NODE_TITLE: Summarize release notes
-      QG_GRAPH_DIGEST: 65120e221be78d305e23d1e189e0c1629f7ba6226348b47bcbf4da3469fef040
+      QG_GRAPH_DIGEST: 9233ba4093da7671d99af7a2f1c91ca82ca10cfe0d409a2617afb7cd25e74e7d

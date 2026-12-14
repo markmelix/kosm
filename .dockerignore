@@ -13,3 +13,5 @@
 !cmd/kosm-api/*.go
 !internal/buildcontext/
 !internal/buildcontext/*.go
+!internal/postgres/
+!internal/postgres/*.go
