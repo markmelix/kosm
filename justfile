@@ -56,7 +56,7 @@ fuzz:
     go test -run=^$ -fuzz=^FuzzExtract$ -fuzztime=15s -parallel=2 ./internal/buildcontext
 
 test:
-    go test ./...
+    go test -race ./...
 
 fmt: fmt-go fmt-shell fmt-md fmt-yaml fmt-toml fmt-py
 
