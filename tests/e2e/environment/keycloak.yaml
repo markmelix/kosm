@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+spec:
+  selector: { app: keycloak }
+  ports:
+    - port: 8443
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak
+  labels: { app: keycloak }
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak:26.3.5
+      args:
+        - start-dev
+        - --import-realm
+        - --hostname=https://keycloak:8443
+        - --https-certificate-file=/tls/tls.crt
+        - --https-certificate-key-file=/tls/tls.key
+      env:
+        - name: TEST_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: e2e-user, key: password }
+      readinessProbe:
+        httpGet:
+          scheme: HTTPS
+          port: 8443
+          path: /realms/kosm/.well-known/openid-configuration
+      volumeMounts:
+        - name: realm
+          mountPath: /opt/keycloak/data/import
+        - name: tls
+          mountPath: /tls
+  volumes:
+    - name: realm
+      configMap: { name: keycloak-realm }
+    - name: tls
+      secret: { secretName: keycloak-tls }

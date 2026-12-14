@@ -83,6 +83,11 @@ operations:
     profile: go
     run: just test-integration
 
+  e2e:
+    title: End-to-end deployment
+    profile: go
+    run: just test-e2e
+
   format:
     title: Go formatting
     profile: go
@@ -183,6 +188,7 @@ flows:
       test: { needs: [graph-entry] }
       fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
+      e2e: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }
@@ -205,6 +211,7 @@ flows:
       test: { needs: [graph-entry] }
       fuzz: { needs: [graph-entry] }
       integration: { needs: [graph-entry] }
+      e2e: { needs: [graph-entry] }
       format: { needs: [graph-entry] }
       kustomize: { needs: [graph-entry] }
       toml-check: { needs: [graph-entry] }

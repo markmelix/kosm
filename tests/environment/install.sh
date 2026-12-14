@@ -19,15 +19,25 @@ issue_certificate() {
 kubectl create namespace kosm-test
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=kosm-test-ca \
   -addext basicConstraints=critical,CA:TRUE -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
-issue_certificate dex dex-tls
+overlay=.
+identity=dex
+if [[ ${KOSM_TEST_SUITE:-integration} == e2e ]]; then
+  overlay=../e2e/environment
+  identity=keycloak
+  issue_certificate api.kosm.test kosm-api-tls
+  kubectl -n kosm-test create configmap test-ca --from-file="$work/ca.crt"
+  openssl rand -hex 24 | tr -d '\n' >"$work/password"
+  kubectl -n kosm-test create secret generic e2e-user --from-file="$work/password"
+fi
+issue_certificate "$identity" "$identity-tls"
 issue_certificate kosm-buildkit buildkit-tls
 issue_certificate kosm-api kosm-buildkit-client
 kubectl -n kosm-test create secret generic kosm-harbor-build --from-literal='.dockerconfigjson={"auths":{}}'
 
 helm install traefik traefik --repo https://traefik.github.io/charts --version 37.1.1 \
   --set service.type=ClusterIP --set providers.kubernetesCRD.enabled=false --wait --timeout 3m
-kubectl kustomize . | sed "s/:local$/:${KOSM_TEST_CLUSTER:?}/" | kubectl apply -f -
+kubectl kustomize "$overlay" | sed "s/:local$/:${KOSM_TEST_CLUSTER:?}/" | kubectl apply -f -
 kubectl wait --for=condition=Established crd/kosmservices.platform.kosm.io --timeout=60s
-kubectl -n kosm-test wait --for=condition=Ready pod/dex pod/buildkit --timeout=180s
+kubectl -n kosm-test wait --for=condition=Ready "pod/$identity" pod/buildkit --timeout=180s
 kubectl -n kosm-test rollout status deployment/kosm-controller --timeout=120s
 kubectl -n kosm-test rollout status deployment/kosm-api --timeout=120s

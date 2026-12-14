@@ -16,6 +16,9 @@ hidden = true
 exclude_all_private = true
 exclude_path = ['(^|/)\.git(/|$)', '(^|/)lychee\.toml$']
 exclude = [
+  '^https://keycloak:8443(/realms/kosm)?/?$',
+  '^https://api\.kosm\.test/?$',
+  '^http://hello\.apps\.kosm\.test/?$',
   '^https://dex:5556/?$',
   '^https://kosm\.apps\.socrat\.alchemmist\.xyz/?$',
   '^https://kubernetes\.default\.svc/',

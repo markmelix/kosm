@@ -115,3 +115,6 @@ release-major:
 
 test-integration:
     bash tests/run.sh
+
+test-e2e:
+    bash tests/run.sh e2e

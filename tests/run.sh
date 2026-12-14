@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export KOSM_TEST_SUITE="${1:-integration}"
+case "$KOSM_TEST_SUITE" in
+  integration) suite=TestIntegration ;;
+  e2e) suite=TestE2E ;;
+  *) exit 2 ;;
+esac
+
 work=$(mktemp -d)
 cluster="kosm-$(openssl rand -hex 5)"
 image=
@@ -20,7 +27,9 @@ cleanup() {
 trap cleanup EXIT
 
 GOBIN="$work" go install sigs.k8s.io/kind@v0.30.0
-go build -o "$work/kosm" ./cmd/kosm-cli
+if [[ $KOSM_TEST_SUITE == integration ]]; then
+  go build -o "$work/kosm" ./cmd/kosm-cli
+fi
 kind create cluster --name "$cluster" --wait 120s
 for component in controller api; do
   file=Dockerfile
@@ -35,4 +44,4 @@ for component in controller api; do
 done
 
 cd tests
-go test -count=1 -timeout 15m -v ./integration
+go test -count=1 -timeout 15m -v -run "^$suite$" ./integration
