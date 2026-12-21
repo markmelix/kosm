@@ -41,6 +41,14 @@
 - In Markdown files, start top-level headings at `##`. Use `###` for
   subsections and add one `#` for each deeper level, up to `######`.
 
+- Edit a README only when the user explicitly asks for a specific addition,
+  correction, or removal in that README. Without that instruction, leave README
+  files untouched during code changes, refactors, formatting, and edits to
+  other files.
+- Edit historical specifications in `specs/` only when the user explicitly
+  asks to change them. You may update the new specification that governs the
+  current task as part of that work.
+
 ### Ignore files
 
 - Keep ignore files such as `.gitignore`, `.dockerignore`, and `.prettierignore`
