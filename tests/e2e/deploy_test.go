@@ -29,38 +29,122 @@ func TestDeploy(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
-	marker := rand.Text()
 	write(t, "kosm.toml", `version = 1
 [service]
 name = "hello"
 port = 8080
 `)
+
+	login(t)
+	const address = "http://hello.apps.kosm.test"
+	marker := rand.Text()
+	writeBuildSource(t, marker)
+
+	image := buildOnly(t)
+	checkServiceMissing(t)
+	removeBuildSource(t)
+	checkDeployOutput(t, address, "deploy", "-i", image, "--timeout=2m")
+	checkResponse(t, address, marker)
+	checkDeployStatus(t, address, image)
+	checkFailedBuildKeepsRelease(t, address, image)
+
+	marker = rand.Text()
+	writeBuildSource(t, marker)
+	output := checkDeployOutput(t, address, "deploy", "--timeout=2m")
+	if !strings.Contains(output, "load build definition") ||
+		!strings.Contains(output, "Built image: ") {
+		t.Fatalf("deploy output lacks build progress or the built reference: %s", output)
+	}
+	checkResponse(t, address, marker)
+
+	kosm(t, "destroy")
+	waitForRemoval(t, address)
+}
+
+func writeBuildSource(t *testing.T, marker string) {
+	t.Helper()
+
 	write(t, "Dockerfile", `FROM busybox:1.37.0
 COPY --chown=65532:65532 index.html /www/index.html
 USER 65532:65532
 CMD ["httpd", "-f", "-p", "8080", "-h", "/www"]
 `)
 	write(t, "index.html", marker)
+}
 
-	login(t)
-	output := kosm(t, "deploy", "--timeout=2m")
-	lines := strings.Split(output, "\n")
-	address := lines[len(lines)-1]
-	if address != "http://hello.apps.kosm.test" {
-		t.Fatalf("unexpected deployment URL: %q", address)
+func buildOnly(t *testing.T) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "build")
+	var progress strings.Builder
+	cmd.Stderr = &progress
+
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("kosm build: %v: %s", err, progress.String())
 	}
 
-	checkResponse(t, address, marker)
-	if status := kosm(
-		t,
-		"status",
-	); !strings.Contains(status, "hello: Ready") ||
+	image := strings.TrimSpace(string(output))
+	if !strings.HasPrefix(image, "localhost:5000/kosm/hello@sha256:") ||
+		string(output) != image+"\n" ||
+		strings.ContainsAny(image, " \r\n\t") {
+		t.Fatalf("unexpected build stdout: %q", output)
+	}
+
+	if !strings.Contains(progress.String(), "load build definition") {
+		t.Fatalf("missing BuildKit progress in stderr: %s", progress.String())
+	}
+
+	return image
+}
+
+func checkServiceMissing(t *testing.T) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "status")
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "Kosm API (404)") {
+		t.Fatalf("build should leave service absent: %v: %s", err, output)
+	}
+}
+
+func removeBuildSource(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"Dockerfile", "index.html"} {
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func checkFailedBuildKeepsRelease(t *testing.T, address, image string) {
+	t.Helper()
+	write(t, "Dockerfile", "FROM busybox:1.37.0\nRUN echo intentional-build-failure >&2; exit 9\n")
+	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "deploy", "--timeout=2m")
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "intentional-build-failure") {
+		t.Fatalf("expected deploy to fail with the build logs: %v: %s", err, output)
+	}
+
+	checkDeployStatus(t, address, image)
+}
+
+func checkDeployOutput(t *testing.T, address string, args ...string) string {
+	t.Helper()
+	output := kosm(t, args...)
+	lines := strings.Split(output, "\n")
+	if lines[len(lines)-1] != address {
+		t.Fatalf("unexpected deployment output: %q", output)
+	}
+
+	return output
+}
+
+func checkDeployStatus(t *testing.T, address, image string) {
+	t.Helper()
+	status := kosm(t, "status")
+	if !strings.Contains(status, "hello: Ready") || !strings.Contains(status, "Image: "+image) ||
 		!strings.Contains(status, address) {
 		t.Fatalf("unexpected status: %s", status)
 	}
-
-	kosm(t, "destroy")
-	waitForRemoval(t, address)
 }
 
 func write(t *testing.T, name, content string) {

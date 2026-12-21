@@ -22,7 +22,7 @@ const (
 	serviceRequestTimeout = 15 * time.Second
 	deployCommand         = "deploy"
 	openCommand           = "open"
-	usage                 = "usage: kosm <login|validate|deploy|status|logs|open|rollback|destroy>"
+	usage                 = "usage: kosm <login|validate|build|deploy|status|logs|open|rollback|destroy>"
 )
 
 var (
@@ -103,6 +103,7 @@ func parseOptions(command string, args []string) (commandOptions, error) {
 
 	if command == deployCommand {
 		flags.StringVar(&options.image, "image", "", "Prebuilt image pinned by digest")
+		flags.StringVar(&options.image, "i", "", "Prebuilt image pinned by digest")
 	}
 
 	if command == deployCommand || command == "rollback" {
@@ -139,6 +140,8 @@ func validate(config manifest) error {
 
 func (c cli) execute(ctx context.Context, command string, options commandOptions) error {
 	switch command {
+	case "build":
+		return c.printBuiltImage(ctx, os.Stdout, os.Stderr)
 	case deployCommand:
 		return c.deploy(ctx, options.image, options.timeout)
 	case "rollback":

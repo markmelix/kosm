@@ -25,32 +25,35 @@ var (
 )
 
 func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
-	var service api.Service
-	var err error
 	if image == "" {
-		buildCtx, cancel := context.WithTimeout(ctx, remoteBuildTimeout)
-		defer cancel()
-
-		service, err = c.remoteBuild(buildCtx)
-	} else {
-		release := api.ReleaseRequest{
-			ResourceVersion: "",
-			Spec: api.Spec{
-				PostgresPaused: false,
-				Postgres:       c.manifest.Postgres.Cluster,
-				Retention:      c.manifest.Postgres.Retention,
-				Image:          image,
-				Port:           c.manifest.Service.Port,
-			},
+		built, err := c.remoteBuild(ctx, os.Stderr)
+		if err != nil {
+			return err
 		}
-		service, err = c.applyRelease(ctx, release)
+
+		image = built
+		_, _ = fmt.Fprintf(os.Stderr, "Built image: %s\n", image)
 	}
 
+	service, err := c.applyRelease(ctx, c.release(image))
 	if err != nil {
 		return err
 	}
 
 	return c.wait(ctx, service, timeout)
+}
+
+func (c cli) release(image string) api.ReleaseRequest {
+	return api.ReleaseRequest{
+		ResourceVersion: "",
+		Spec: api.Spec{
+			PostgresPaused: false,
+			Postgres:       c.manifest.Postgres.Cluster,
+			Retention:      c.manifest.Postgres.Retention,
+			Image:          image,
+			Port:           c.manifest.Service.Port,
+		},
+	}
 }
 
 func (c cli) applyRelease(ctx context.Context, release api.ReleaseRequest) (api.Service, error) {

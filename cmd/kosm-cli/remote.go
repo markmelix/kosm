@@ -9,12 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"strconv"
 	"time"
-
-	"github.com/markmelix/kosm/internal/api"
-	"github.com/markmelix/kosm/internal/buildcontext"
 )
 
 type remoteClient struct {
@@ -103,48 +98,6 @@ func (c remoteClient) request(
 
 func (c cli) remotePath() string {
 	return "/v1/services/" + c.manifest.Service.Name
-}
-
-func (c cli) remoteBuild(ctx context.Context) (api.Service, error) {
-	if err := checkDockerfile(); err != nil {
-		return api.Service{}, err
-	}
-
-	contextFile, err := os.CreateTemp("", "kosm-context-*.tar")
-	if err != nil {
-		return api.Service{}, err
-	}
-
-	defer os.Remove(contextFile.Name())
-	defer contextFile.Close()
-
-	if err := buildcontext.Write(contextFile, "."); err != nil {
-		return api.Service{}, err
-	}
-
-	if _, err := contextFile.Seek(0, io.SeekStart); err != nil {
-		return api.Service{}, err
-	}
-
-	fmt.Printf("Building %s remotely\n", c.manifest.Service.Name)
-	query := url.Values{"port": {strconv.Itoa(c.manifest.Service.Port)}}
-	if pg := c.manifest.Postgres; pg.Enabled {
-		query.Set("postgres", pg.Cluster)
-		query.Set("retention", pg.Retention)
-	}
-
-	path := c.remotePath() + "/build?" + query.Encode()
-	body, err := c.remote.request(ctx, http.MethodPost, path, "application/x-tar", contextFile)
-	if err != nil {
-		return api.Service{}, err
-	}
-
-	defer body.Close()
-
-	var service api.Service
-	err = json.NewDecoder(body).Decode(&service)
-
-	return service, err
 }
 
 func (c cli) remoteDestroy(ctx context.Context) error {
