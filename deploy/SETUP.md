@@ -61,10 +61,10 @@ kubectl -n kosm-test create secret generic kosm-harbor-build \
 
 Run **Publish and deploy** on Kosm `main` with `deploy` disabled to publish
 the controller and API for a first installation.
-For a new installation, render `install/` at the source commit that published
+For a new installation, render `deploy/` at the source commit that published
 both images and pin their digests using Kustomize's `images` entries.
 For Socrat, refresh the vendored Kosm manifests when updating the Homelab
-overlay. Point the overlay at the new vendored `install/` directory and pin
+overlay. Point the overlay at the new vendored `deploy/` directory and pin
 both image digests. Keep `kosm-harbor-pull` available in
 `kosm-test`. Keep the API Ingress and public DNS records gated until the Socrat operator
 admits the exact API hostname through the managed public-web mechanism.

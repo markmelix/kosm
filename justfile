@@ -109,7 +109,7 @@ links-check:
     lychee --config lychee.toml .
 
 kustomize-check:
-    {{kustomize}} build install > /dev/null
+    {{kustomize}} build deploy > /dev/null
 
 qg *args:
     uvx --from quality-graph-cli==0.2.7 --with quality-graph-github==0.2.7 qg {{args}}

@@ -126,7 +126,14 @@ def changes_platform(commit: str) -> bool:
         ],
         text=True,
     ).splitlines()
-    platform_dirs = ("cmd/", "docker/", "internal/", "install/", "install-remote/")
+    platform_dirs = (
+        "cmd/",
+        "deploy/",
+        "docker/",
+        "internal/",
+        "install/",
+        "install-remote/",
+    )
     for path in paths:
         if path.endswith((".md", "_test.go")):
             continue
