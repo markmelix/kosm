@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -18,6 +19,15 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 	"github.com/markmelix/kosm/internal/buildcontext"
 )
+
+const buildFailure = "Remote build failed. Ask the platform operator to check the builder"
+
+var errBuildDigest = errors.New("builder returned an invalid image digest")
+
+type buildStream struct {
+	encoder  *json.Encoder
+	response *http.ResponseController
+}
 
 func (s server) build(w http.ResponseWriter, r *http.Request) {
 	port, err := strconv.Atoi(r.URL.Query().Get("port"))
@@ -40,11 +50,70 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.withBuildContext(w, r, func(ctx context.Context, dir string) {
+		image, err := s.buildImage(ctx, dir, r.PathValue("name"), io.Discard)
+		if err != nil {
+			log.Printf("Build for %s: %v", r.PathValue("name"), err)
+			http.Error(w, buildFailure, http.StatusBadGateway)
+
+			return
+		}
+
+		spec.Image = image
+		s.apply(w, r, api.ReleaseRequest{Spec: spec, ResourceVersion: ""})
+	})
+}
+
+func (s server) buildArtifact(w http.ResponseWriter, r *http.Request) {
+	s.withBuildContext(w, r, func(ctx context.Context, dir string) {
+		s.streamArtifact(ctx, w, dir, r.PathValue("name"))
+	})
+}
+
+func (s server) streamArtifact(
+	ctx context.Context,
+	response http.ResponseWriter,
+	dir, name string,
+) {
+	response.Header().Set("Content-Type", api.BuildStreamType)
+	response.Header().Set("Cache-Control", "no-store")
+	stream := buildStream{
+		encoder:  json.NewEncoder(response),
+		response: http.NewResponseController(response),
+	}
+
+	err := stream.response.Flush()
+	if err != nil {
+		return
+	}
+
+	image, err := s.buildImage(ctx, dir, name, &stream)
+	if err != nil {
+		log.Printf("Build for %s: %v", name, err)
+		_ = stream.send(api.BuildError, buildFailure)
+
+		return
+	}
+
+	_ = stream.send(api.BuildImage, image)
+}
+
+func (s server) withBuildContext(
+	response http.ResponseWriter,
+	request *http.Request,
+	build func(context.Context, string),
+) {
+	const buildTimeout = 10 * time.Minute
+
 	select {
 	case s.builds <- struct{}{}:
 		defer func() { <-s.builds }()
 	default:
-		http.Error(w, "A build is already running. Retry shortly", http.StatusTooManyRequests)
+		http.Error(
+			response,
+			"A build is already running. Retry shortly",
+			http.StatusTooManyRequests,
+		)
 
 		return
 	}
@@ -52,36 +121,19 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp("", "kosm-build-")
 	if err != nil {
 		log.Print(err)
-		http.Error(w, "Build storage is unavailable", http.StatusInternalServerError)
+		http.Error(response, "Build storage is unavailable", http.StatusInternalServerError)
 
 		return
 	}
 
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(request.Context(), buildTimeout)
 	defer cancel()
 
-	source := filepath.Join(dir, "context")
-	if !receiveBuildContext(w, r, source) {
-		return
+	if receiveBuildContext(response, request, filepath.Join(dir, "context")) {
+		build(ctx, dir)
 	}
-
-	repository := s.registry + "/" + r.PathValue("name")
-	image, err := s.buildImage(ctx, dir, source, repository)
-	if err != nil {
-		log.Printf("Build for %s: %v", r.PathValue("name"), err)
-		http.Error(
-			w,
-			"Remote build failed. Ask the platform operator to check the builder",
-			http.StatusBadGateway,
-		)
-
-		return
-	}
-
-	spec.Image = image
-	s.apply(w, r, api.ReleaseRequest{Spec: spec, ResourceVersion: ""})
 }
 
 func receiveBuildContext(response http.ResponseWriter, r *http.Request, source string) bool {
@@ -111,14 +163,39 @@ func receiveBuildContext(response http.ResponseWriter, r *http.Request, source s
 	return true
 }
 
-func (s server) buildImage(ctx context.Context, dir, source, repository string) (string, error) {
-	var id [12]byte
-	if _, err := rand.Read(id[:]); err != nil {
+func (s server) buildImage(
+	ctx context.Context,
+	dir, name string,
+	output io.Writer,
+) (string, error) {
+	repository := s.registry + "/" + name
+	metadata := filepath.Join(dir, "metadata.json")
+	command := s.buildCommand(ctx, filepath.Join(dir, "context"), repository, metadata)
+	command.Stdout = output
+	command.Stderr = output
+
+	err := command.Run()
+	if err != nil {
+		return "", fmt.Errorf("build failed in BuildKit: %w", err)
+	}
+
+	image, err := builtImage(repository, metadata)
+	if err != nil {
 		return "", err
 	}
 
-	metadata := filepath.Join(dir, "metadata.json")
-	command := exec.CommandContext( // #nosec G204 -- buildctl is fixed; options and their values are separate arguments.
+	if !api.ValidImage(image, s.registry, name) {
+		return "", errBuildDigest
+	}
+
+	return image, nil
+}
+
+func (s server) buildCommand(ctx context.Context, source, repository, metadata string) *exec.Cmd {
+	var buildID [12]byte
+	rand.Read(buildID[:])
+
+	return exec.CommandContext( // #nosec G204 -- buildctl is fixed; options and their values are separate arguments.
 		ctx,
 		"buildctl",
 		"--addr",
@@ -132,6 +209,7 @@ func (s server) buildImage(ctx context.Context, dir, source, repository string) 
 		"--tlskey",
 		"/buildkit-tls/tls.key",
 		"build",
+		"--progress=plain",
 		"--frontend",
 		"dockerfile.v0",
 		"--local",
@@ -141,16 +219,10 @@ func (s server) buildImage(ctx context.Context, dir, source, repository string) 
 		"--opt",
 		"platform=linux/amd64",
 		"--output",
-		"type=image,name="+repository+":kosm-"+hex.EncodeToString(id[:])+",push=true",
+		"type=image,name="+repository+":kosm-"+hex.EncodeToString(buildID[:])+",push=true",
 		"--metadata-file",
 		metadata,
 	)
-	err := command.Run()
-	if err != nil {
-		return "", fmt.Errorf("build failed in BuildKit: %w", err)
-	}
-
-	return builtImage(repository, metadata)
 }
 
 func builtImage(repository, metadata string) (string, error) {
@@ -168,4 +240,34 @@ func builtImage(repository, metadata string) (string, error) {
 	}
 
 	return repository + "@" + result.Digest, nil
+}
+
+func (stream *buildStream) Write(data []byte) (int, error) {
+	written := 0
+
+	for written < len(data) {
+		end := min(written+api.BuildLogChunkSize, len(data))
+		err := stream.send(api.BuildLog, string(data[written:end]))
+		if err != nil {
+			return written, err
+		}
+
+		written = end
+	}
+
+	return written, nil
+}
+
+func (stream *buildStream) send(kind, value string) error {
+	err := stream.encoder.Encode(api.BuildEvent{Type: kind, Value: value})
+	if err != nil {
+		return fmt.Errorf("encode build event: %w", err)
+	}
+
+	err = stream.response.Flush()
+	if err != nil {
+		return fmt.Errorf("flush build event: %w", err)
+	}
+
+	return nil
 }
