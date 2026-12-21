@@ -24,6 +24,7 @@ func TestDeploy(t *testing.T) {
 	if !*deployed {
 		t.Skip("use just test-e2e")
 	}
+
 	t.Chdir(t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
@@ -78,19 +79,23 @@ func login(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 
 	scanner := bufio.NewScanner(stdout)
+
 	for scanner.Scan() {
 		if strings.HasPrefix(scanner.Text(), "https://keycloak:8443/") {
 			authorize(t, scanner.Text())
 		}
 	}
+
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("login: %v", err)
 	}
+
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -102,11 +107,13 @@ func authorize(t *testing.T, address string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	client := http.Client{Jar: jar, Timeout: 15 * time.Second}
 	page, err := client.Get(address)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer page.Body.Close()
 	action := loginAction(t, page)
 	credentials := url.Values{"username": {"developer"}, "password": {os.Getenv("TEST_PASSWORD")}}
@@ -114,6 +121,7 @@ func authorize(t *testing.T, address string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer response.Body.Close()
 	callback := response.Request.URL
 	if callback.Host != "127.0.0.1:43873" || callback.Path != "/callback" ||
@@ -125,6 +133,7 @@ func authorize(t *testing.T, address string) {
 func loginAction(t *testing.T, page *http.Response) string {
 	t.Helper()
 	parser := html.NewTokenizer(page.Body)
+
 	for {
 		switch parser.Next() {
 		case html.ErrorToken:
@@ -134,6 +143,7 @@ func loginAction(t *testing.T, page *http.Response) string {
 			if token.Data != "form" {
 				continue
 			}
+
 			for _, attr := range token.Attr {
 				if attr.Key == "action" && strings.HasPrefix(attr.Val, "https://keycloak:8443/") {
 					return attr.Val
@@ -150,7 +160,9 @@ func kosm(t *testing.T, args ...string) string {
 	if err != nil {
 		t.Fatalf("kosm %v: %v: %s", args, err, data)
 	}
+
 	t.Logf("kosm %v: %s", args, data)
+
 	return strings.TrimSpace(string(data))
 }
 
@@ -161,6 +173,7 @@ func checkResponse(t *testing.T, address, marker string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer response.Body.Close()
 	data, err := io.ReadAll(response.Body)
 	if err != nil || response.StatusCode != http.StatusOK || string(data) != marker {
@@ -175,6 +188,7 @@ func waitForRemoval(t *testing.T, address string) {
 	defer cancel()
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
+
 	for {
 		response, err := client.Get(address)
 		if err == nil {
@@ -183,6 +197,7 @@ func waitForRemoval(t *testing.T, address string) {
 				return
 			}
 		}
+
 		select {
 		case <-ctx.Done():
 			t.Fatal("route did not return 404 after destroy")

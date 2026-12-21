@@ -64,6 +64,7 @@ func provision(t *testing.T, cluster string) {
 		run(t, "kubectl", "config", "current-context") != "kind-"+cluster {
 		t.Fatal("expected isolated kind context")
 	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
 
@@ -78,6 +79,7 @@ func provision(t *testing.T, cluster string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { reportFailures(t) })
 
 	cmd := exec.CommandContext(ctx, "bash", "install.sh")
@@ -91,6 +93,7 @@ func provision(t *testing.T, cluster string) {
 
 func run(t *testing.T, command string, args ...string) string {
 	t.Helper()
+
 	return input(t, "", command, args...)
 }
 
@@ -105,11 +108,13 @@ func input(t *testing.T, stdin, command string, args ...string) string {
 	if err != nil {
 		t.Fatalf("%s %v: %v", command, args, err)
 	}
+
 	return strings.TrimSpace(string(data))
 }
 
 func kube(t *testing.T, args ...string) string {
 	t.Helper()
+
 	return run(t, "kubectl", append([]string{"-n", "kosm-test"}, args...)...)
 }
 

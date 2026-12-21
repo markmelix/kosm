@@ -64,50 +64,13 @@ func (c controller) apply(
 
 func (c controller) deployment(service api.Service) object {
 	labels := object{api.OwnerLabel: service.Metadata.UID}
-	container := object{
-		"name":           "app",
-		"image":          service.Spec.Image,
-		"ports":          []object{{"name": httpPort, "containerPort": service.Spec.Port}},
-		"readinessProbe": object{"httpGet": object{pathKey: "/", portKey: httpPort}},
-		"securityContext": object{
-			"allowPrivilegeEscalation": false,
-			"capabilities":             object{"drop": []string{"ALL"}},
-		},
-		"resources": object{
-			"requests": object{"cpu": "25m", "memory": "32Mi"},
-			"limits":   object{"memory": "128Mi"},
-		},
-	}
-	pod := object{
-		"automountServiceAccountToken": false,
-		"securityContext": object{
-			"runAsNonRoot":   true,
-			"seccompProfile": object{"type": "RuntimeDefault"},
-		},
-		"containers": []object{container},
-	}
-	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
-		secret := c.postgres.SecretName(service)
+	container := appContainer(service.Spec)
+	pod := appPod(container)
 
-		container["env"] = []object{
-			{
-				"name":      postgres.DSNKey,
-				"valueFrom": object{"secretKeyRef": object{"name": secret, "key": postgres.DSNKey}},
-			},
-		}
-		container["volumeMounts"] = []object{
-			{"name": "pg-ca", "mountPath": "/var/run/kosm/postgres", "readOnly": true},
-		}
-		pod["volumes"] = []object{
-			{
-				"name": "pg-ca",
-				"secret": object{
-					"secretName": secret,
-					"items":      []object{{"key": "ca.crt", pathKey: "ca.crt"}},
-				},
-			},
-		}
+	if service.Spec.Postgres != "" && !service.Spec.PostgresPaused {
+		attachPostgres(container, pod, c.postgres.SecretName(service))
 	}
+
 	if c.pullSecret != "" {
 		pod["imagePullSecrets"] = []object{{"name": c.pullSecret}}
 	}
@@ -127,6 +90,55 @@ func (c controller) deployment(service api.Service) object {
 			"template": object{
 				"metadata": object{"labels": labels},
 				"spec":     pod,
+			},
+		},
+	}
+}
+
+func appContainer(spec api.Spec) object {
+	return object{
+		"name":           "app",
+		"image":          spec.Image,
+		"ports":          []object{{"name": httpPort, "containerPort": spec.Port}},
+		"readinessProbe": object{"httpGet": object{pathKey: "/", portKey: httpPort}},
+		"securityContext": object{
+			"allowPrivilegeEscalation": false,
+			"capabilities":             object{"drop": []string{"ALL"}},
+		},
+		"resources": object{
+			"requests": object{"cpu": "25m", "memory": "32Mi"},
+			"limits":   object{"memory": "128Mi"},
+		},
+	}
+}
+
+func appPod(container object) object {
+	return object{
+		"automountServiceAccountToken": false,
+		"securityContext": object{
+			"runAsNonRoot":   true,
+			"seccompProfile": object{"type": "RuntimeDefault"},
+		},
+		"containers": []object{container},
+	}
+}
+
+func attachPostgres(container, pod object, secret string) {
+	container["env"] = []object{
+		{
+			"name":      postgres.DSNKey,
+			"valueFrom": object{"secretKeyRef": object{"name": secret, "key": postgres.DSNKey}},
+		},
+	}
+	container["volumeMounts"] = []object{
+		{"name": "pg-ca", "mountPath": "/var/run/kosm/postgres", "readOnly": true},
+	}
+	pod["volumes"] = []object{
+		{
+			"name": "pg-ca",
+			"secret": object{
+				"secretName": secret,
+				"items":      []object{{"key": "ca.crt", pathKey: "ca.crt"}},
 			},
 		},
 	}
@@ -163,6 +175,7 @@ func (c controller) ingress(name, host string) object {
 		if c.wildcardCertificate == "" {
 			metadata["annotations"] = object{"cert-manager.io/cluster-issuer": c.issuer}
 		}
+
 		spec["tls"] = []object{{"hosts": []string{host}, "secretName": certificate}}
 	}
 
@@ -178,8 +191,10 @@ func (c controller) certificateName(name string) string {
 	if c.wildcardCertificate != "" {
 		return c.wildcardCertificate
 	}
+
 	if c.issuer != "" {
 		return name + "-tls"
 	}
+
 	return ""
 }

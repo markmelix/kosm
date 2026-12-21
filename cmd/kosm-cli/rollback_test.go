@@ -18,6 +18,7 @@ func TestRollbackWithoutDatabase(t *testing.T) {
 		result.Retention != attempt.Retention {
 		t.Fatal("rollback must bypass provisioning without losing cleanup information")
 	}
+
 	if rollbackSpec(attempt, result) != attempt {
 		t.Fatal("expected provisioning to resume")
 	}

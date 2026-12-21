@@ -16,11 +16,13 @@ func TestDisabledProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	service := preview("one", api.Retain)
 	_, err = provider.Ensure(service)
 	if err == nil {
 		t.Fatal("unconfigured provider accepted provisioning")
 	}
+
 	_, err = provider.Remove(service)
 	if err == nil {
 		t.Fatal("unconfigured provider accepted cleanup")
@@ -36,6 +38,7 @@ func TestIsolationRequired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	_, err = postgres.Load(file, "preview", nil)
 	if err == nil {
 		t.Fatal("accepted unverified isolation policy")

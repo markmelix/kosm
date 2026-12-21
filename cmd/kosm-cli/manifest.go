@@ -26,7 +26,15 @@ type manifest struct {
 	} `toml:"service"`
 }
 
-var errPostgres = errors.New("postgres requires a cluster name and a retain or delete policy")
+var (
+	errPostgres = errors.New(
+		"postgres requires a cluster name and a retain or delete policy",
+	)
+	errUnknownManifestField = errors.New("unsupported field")
+	errManifestVersion      = errors.New("manifest version must be 1")
+	errServicePort          = errors.New("service port must be between 1 and 65535")
+	errDockerfileType       = errors.New("the Dockerfile must be a regular file")
+)
 
 func readManifest() (manifest, error) {
 	return parseManifest("kosm.toml")
@@ -37,19 +45,23 @@ func parseManifest(file string) (manifest, error) {
 
 	metadata, err := toml.DecodeFile(file, &config)
 	if err != nil {
-		return config, err
+		return config, fmt.Errorf("decode manifest: %w", err)
 	}
+
 	if keys := metadata.Undecoded(); len(keys) != 0 {
-		return config, fmt.Errorf("%s: unsupported field %s", file, keys[0])
+		return config, fmt.Errorf("%s: %w %s", file, errUnknownManifestField, keys[0])
 	}
+
 	if config.Version != 1 {
-		return config, errors.New("Manifest version must be 1")
+		return config, errManifestVersion
 	}
+
 	if !api.ValidName(config.Service.Name) {
 		return config, errServiceName
 	}
+
 	if config.Service.Port < 1 || config.Service.Port > 65535 {
-		return config, errors.New("Service port must be between 1 and 65535")
+		return config, errServicePort
 	}
 
 	if !config.Postgres.Enabled {
@@ -58,20 +70,24 @@ func parseManifest(file string) (manifest, error) {
 	} else if config.Postgres.Retention == "" {
 		config.Postgres.Retention = api.Retain
 	}
+
 	if config.Postgres.Enabled &&
 		(config.Postgres.Cluster == "" || !api.ValidPostgres(config.Postgres.Cluster, config.Postgres.Retention)) {
 		return config, errPostgres
 	}
+
 	return config, nil
 }
 
 func checkDockerfile() error {
 	info, err := os.Stat("Dockerfile")
 	if err != nil {
-		return err
+		return fmt.Errorf("check Dockerfile: %w", err)
 	}
+
 	if !info.Mode().IsRegular() {
-		return errors.New("Dockerfile must be a regular file")
+		return errDockerfileType
 	}
+
 	return nil
 }

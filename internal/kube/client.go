@@ -61,6 +61,7 @@ func InCluster() (*Client, error) {
 func (c *Client) Do(method, path, contentType string, input, output any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+
 	return c.DoContext(ctx, method, path, contentType, input, output)
 }
 
@@ -82,11 +83,13 @@ func (c *Client) DoContext(
 	if err != nil {
 		return err
 	}
+
 	defer body.Close()
 
 	if output != nil {
 		return json.NewDecoder(body).Decode(output)
 	}
+
 	return nil
 }
 
@@ -116,7 +119,9 @@ func (c *Client) Request(
 	if response.StatusCode >= 300 {
 		defer response.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+
 		return nil, &Error{Code: response.StatusCode, Message: string(body)}
 	}
+
 	return response.Body, nil
 }

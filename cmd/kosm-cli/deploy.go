@@ -45,6 +45,7 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 		}
 		service, err = c.applyRelease(ctx, release)
 	}
+
 	if err != nil {
 		return err
 	}
@@ -67,6 +68,7 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 	if target != nil && *target == service.Spec {
 		target = service.Status.Previous
 	}
+
 	if target == nil {
 		return errNoRollback
 	}
@@ -101,19 +103,17 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 	defer ticker.Stop()
 
 	previous := ""
+
 	for {
 		service, err := c.get(waitCtx)
 		if waitCtx.Err() != nil {
-			return fmt.Errorf(
-				"stopped waiting for %s (%s): %w",
-				target.Metadata.Name,
-				previous,
-				waitCtx.Err(),
-			)
+			return rolloutWaitError(target.Metadata.Name, previous, waitCtx.Err())
 		}
+
 		if err != nil {
 			return err
 		}
+
 		if service.Metadata.Generation != target.Metadata.Generation ||
 			service.Metadata.UID != target.Metadata.UID {
 			return errReleaseChanged
@@ -124,9 +124,11 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 		if state != "Pending" {
 			message += ": " + service.Status.Message
 		}
+
 		if state == "Failed" {
 			return fmt.Errorf("%w: %s", errRolloutFailed, service.Status.Message)
 		}
+
 		if state == "Ready" {
 			err := checkEndpoint(waitCtx, service.Status.URL)
 			if err == nil {
@@ -134,6 +136,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 
 				return nil
 			}
+
 			message = "Waiting for endpoint: " + err.Error()
 		}
 
@@ -144,15 +147,14 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf(
-				"stopped waiting for %s (%s): %w",
-				target.Metadata.Name,
-				previous,
-				waitCtx.Err(),
-			)
+			return rolloutWaitError(target.Metadata.Name, previous, waitCtx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+func rolloutWaitError(name, previous string, cause error) error {
+	return fmt.Errorf("stopped waiting for %s (%s): %w", name, previous, cause)
 }
 
 func checkEndpoint(ctx context.Context, address string) error {
@@ -171,6 +173,7 @@ func checkEndpoint(ctx context.Context, address string) error {
 	if err != nil {
 		return fmt.Errorf("check endpoint: %w", err)
 	}
+
 	_ = response.Body.Close()
 
 	if response.StatusCode >= 200 && response.StatusCode < 400 {

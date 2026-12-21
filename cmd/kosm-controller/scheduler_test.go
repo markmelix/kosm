@@ -46,11 +46,13 @@ func TestBindingRetryAfterCompletion(t *testing.T) {
 		defer close(done)
 		platform.syncBindings("/services", []api.Service{service}, retries)
 	}()
+
 	select {
 	case <-stub.started:
 	case <-done:
 		t.Fatal("missing provisioning attempt")
 	}
+
 	completed := time.Now()
 	close(stub.resume)
 	<-done
@@ -58,6 +60,7 @@ func TestBindingRetryAfterCompletion(t *testing.T) {
 	if next.delay == 0 || next.after.Before(completed.Add(next.delay)) {
 		t.Fatal("retry started before completion")
 	}
+
 	service.Status.Phase = phaseFailed
 	terminal := next.next(service)
 	if terminal.delay != time.Minute || terminal.delay <= next.delay {
@@ -80,6 +83,7 @@ func TestDispatchWhileBindingsBusy(t *testing.T) {
 		defer close(done)
 		platform.dispatch("/services", []api.Service{bound, ordinary}, busy)
 	}()
+
 	select {
 	case <-done:
 		if stub.service.Status.Phase != phaseFailed {

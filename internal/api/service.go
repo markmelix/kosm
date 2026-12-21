@@ -26,7 +26,7 @@ type Service struct {
 	Kind       string   `json:"kind"`
 	Metadata   Metadata `json:"metadata"`
 	Spec       Spec     `json:"spec"`
-	Status     Status   `json:"status,omitempty"`
+	Status     Status   `json:"status,omitzero"`
 }
 
 type Spec struct {
@@ -59,6 +59,7 @@ func ValidName(name string) bool {
 
 func ValidImage(image, prefix, name string) bool {
 	digest, ok := strings.CutPrefix(image, strings.TrimSuffix(prefix, "/")+"/"+name+"@")
+
 	return ok && digestPattern.MatchString(digest)
 }
 

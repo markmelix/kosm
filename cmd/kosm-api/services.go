@@ -24,6 +24,7 @@ func (s server) lookup(ctx context.Context, name string) (api.Service, error) {
 
 	var service api.Service
 	err := s.client.DoContext(ctx, http.MethodGet, s.servicePath(name), "", nil, &service)
+
 	return service, err
 }
 
@@ -31,8 +32,10 @@ func (s server) get(w http.ResponseWriter, r *http.Request) {
 	service, err := s.lookup(r.Context(), r.PathValue("name"))
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
+
 	writeJSON(w, service)
 }
 
@@ -43,8 +46,10 @@ func (s server) put(w http.ResponseWriter, r *http.Request) {
 	err := parser.Decode(&release)
 	if err != nil || !errors.Is(parser.Decode(new(any)), io.EOF) {
 		http.Error(w, "Invalid release", http.StatusBadRequest)
+
 		return
 	}
+
 	s.apply(w, r, release)
 }
 
@@ -55,6 +60,7 @@ func (s server) apply(w http.ResponseWriter, r *http.Request, release api.Releas
 
 		return
 	}
+
 	if release.Port < 1 || release.Port > 65535 ||
 		!api.ValidImage(release.Image, s.registry, name) {
 		http.Error(
@@ -62,32 +68,35 @@ func (s server) apply(w http.ResponseWriter, r *http.Request, release api.Releas
 			"Invalid port or image. Use the service's Harbor repository and a SHA-256 digest",
 			http.StatusBadRequest,
 		)
+
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
-	desired := map[string]any{
-		"apiVersion": api.Version,
-		"kind":       api.Kind,
-		"metadata":   api.Metadata{Name: name, ResourceVersion: release.ResourceVersion},
-		"spec":       release.Spec,
-	}
 	var service api.Service
 	err := s.client.DoContext(
 		ctx,
 		http.MethodPatch,
 		s.servicePath(name)+"?fieldManager=kosm-cli",
 		"application/apply-patch+yaml",
-		desired,
+		api.NewDesiredService(name, release),
 		&service,
 	)
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
+
 	writeJSON(w, service)
+}
+
+func (s server) allowed(spec api.Spec) bool {
+	return (!spec.PostgresPaused || spec.Postgres != "") &&
+		api.ValidPostgres(spec.Postgres, spec.Retention) &&
+		(spec.Postgres == "" || slices.Contains(s.clusters, spec.Postgres))
 }
 
 func (s server) destroy(w http.ResponseWriter, r *http.Request) {
@@ -110,10 +119,13 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 			nil,
 		)
 	}
+
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -121,6 +133,7 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	service, err := s.lookup(r.Context(), r.PathValue("name"))
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
 
@@ -145,10 +158,13 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
+
 	if len(pods.Items) == 0 {
 		http.Error(w, "No application pods yet", http.StatusNotFound)
+
 		return
 	}
 
@@ -158,6 +174,7 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	)
 	if latest.Metadata.Name == "" {
 		http.Error(w, "No application logs yet", http.StatusNotFound)
+
 		return
 	}
 
@@ -173,23 +190,33 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		kubeError(w, err)
+
 		return
 	}
+
 	defer body.Close()
 
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	controller := http.NewResponseController(w)
+	streamPodLogs(w, body)
+}
+
+func streamPodLogs(response http.ResponseWriter, body io.Reader) {
+	response.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	response.WriteHeader(http.StatusOK)
+	controller := http.NewResponseController(response)
 	_ = controller.Flush()
 	buffer := make([]byte, 4096)
+
 	for {
 		n, readErr := body.Read(buffer)
 		if n > 0 {
-			if _, err := w.Write(buffer[:n]); err != nil {
+			_, err := response.Write(buffer[:n])
+			if err != nil {
 				return
 			}
+
 			_ = controller.Flush()
 		}
+
 		if readErr != nil {
 			return
 		}

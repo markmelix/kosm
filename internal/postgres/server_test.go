@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"net"
 	"os"
@@ -12,10 +13,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 func startPostgres(t *testing.T) string {
 	t.Helper()
+
 	for _, key := range []string{"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS"} {
 		t.Setenv(key, "")
 		err := os.Unsetenv(key)
@@ -23,6 +27,7 @@ func startPostgres(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
+
 	dir := t.TempDir()
 	t.Chdir(dir)
 	data := filepath.Join(dir, "db")
@@ -40,6 +45,7 @@ func startPostgres(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	initServer(t)
 	runTool(
 		t,
@@ -101,6 +107,7 @@ func localPort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	addr, ok := listener.Addr().(*net.TCPAddr)
 	err = listener.Close()
 	if err != nil || !ok {
@@ -127,10 +134,7 @@ func testConfig(t *testing.T, dir, cert string, port int) string {
 			"GRANT EXECUTE ON FUNCTION pg_control_system() TO kosm_provisioner;",
 	)
 	target := map[string]any{
-		"systemId": localSQL(
-			t,
-			"SELECT system_identifier FROM pg_control_system()",
-		),
+		"systemId":                  systemIdentifier(t),
 		"sameUserIsolationVerified": true,
 		"namespace":                 "postgres",
 		"host":                      "127.0.0.1",
@@ -149,14 +153,41 @@ func testConfig(t *testing.T, dir, cert string, port int) string {
 	return path
 }
 
-func localSQL(t *testing.T, statement string) string {
+func localSQL(t *testing.T, statement string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "psql", "-XqAt", "-v", "ON_ERROR_STOP=1")
-	cmd.Stdin = strings.NewReader(statement)
-	output, err := cmd.Output()
+
+	conn := openAdmin(t)
+	defer closeDB(t, conn)
+
+	_, err := conn.ExecContext(t.Context(), statement)
 	if err != nil {
 		t.Fatalf("local SQL failed: %v", err)
 	}
+}
 
-	return strings.TrimSpace(string(output))
+func systemIdentifier(t *testing.T) string {
+	t.Helper()
+
+	conn := openAdmin(t)
+	defer closeDB(t, conn)
+
+	var systemID string
+	err := conn.QueryRowContext(t.Context(), "SELECT system_identifier::text FROM pg_control_system()").
+		Scan(&systemID)
+	if err != nil {
+		t.Fatalf("read system identifier: %v", err)
+	}
+
+	return systemID
+}
+
+func openAdmin(t *testing.T) *sql.DB {
+	t.Helper()
+
+	connector, err := pq.NewConnector("")
+	if err != nil {
+		t.Fatal("invalid local SQL configuration")
+	}
+
+	return sql.OpenDB(connector)
 }
