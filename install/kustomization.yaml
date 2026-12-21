@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - crd.yaml
   - sandbox.yaml
+  - api.yaml

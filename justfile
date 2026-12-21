@@ -110,7 +110,6 @@ links-check:
 
 kustomize-check:
     {{kustomize}} build install > /dev/null
-    {{kustomize}} build install-remote > /dev/null
 
 qg *args:
     uvx --from quality-graph-cli==0.2.7 --with quality-graph-github==0.2.7 qg {{args}}
