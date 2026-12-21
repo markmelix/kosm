@@ -10,6 +10,7 @@ import (
 
 func TestDockerIgnoreRoundTrip(t *testing.T) {
 	root := t.TempDir()
+
 	for name, content := range map[string]string{
 		"Dockerfile":    "FROM scratch\nCOPY src/ /\n",
 		".dockerignore": "*\n!src/hello\n",
@@ -22,15 +23,18 @@ func TestDockerIgnoreRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		err = os.WriteFile(path, []byte(content), privateFileMode)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	var context bytes.Buffer
 	if err := Write(&context, root); err != nil {
 		t.Fatal(err)
 	}
+
 	output := t.TempDir()
 	if err := Extract(output, &context); err != nil {
 		t.Fatal(err)
@@ -41,6 +45,7 @@ func TestDockerIgnoreRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
 	for _, name := range []string{"credentials", ".git"} {
 		if _, err := os.Stat(filepath.Join(output, name)); !os.IsNotExist(err) {
 			t.Fatalf("Unexpected entry %s: %v", name, err)
@@ -59,9 +64,11 @@ func TestRejectUnsafeArchiveEntries(t *testing.T) {
 			if err := archive.WriteHeader(&header); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := archive.Close(); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := Extract(t.TempDir(), &source); err == nil {
 				t.Fatal("Unsafe entry was accepted")
 			}

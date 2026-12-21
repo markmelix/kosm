@@ -24,6 +24,7 @@ func (c controller) poll() {
 		} else {
 			c.dispatch(path, list.Items, batches)
 		}
+
 		time.Sleep(pollInterval)
 	}
 }
@@ -33,6 +34,7 @@ func (c controller) dispatch(path string, services []api.Service, batches chan<-
 	case batches <- services:
 	default:
 	}
+
 	for _, service := range services {
 		if service.Spec.Postgres == "" {
 			c.run(path, service)
@@ -42,6 +44,7 @@ func (c controller) dispatch(path string, services []api.Service, batches chan<-
 
 func (c controller) processBindings(path string, batches <-chan []api.Service) {
 	retries := map[string]retry{}
+
 	for services := range batches {
 		c.syncBindings(path, services, retries)
 	}
@@ -52,10 +55,12 @@ func (c controller) syncBindings(path string, services []api.Service, retries ma
 	slots := make(chan struct{}, workers)
 	var jobs sync.WaitGroup
 	next := make([]retry, len(services))
+
 	for index, service := range services {
 		if service.Spec.Postgres == "" {
 			continue
 		}
+
 		previous := retries[service.Metadata.UID]
 		if previous.version == service.Metadata.ResourceVersion &&
 			time.Now().Before(previous.after) {
@@ -63,23 +68,30 @@ func (c controller) syncBindings(path string, services []api.Service, retries ma
 
 			continue
 		}
+
 		slots <- struct{}{}
 		jobs.Go(func() {
 			defer func() { <-slots }()
 			c.run(path, service)
-			if service.Status.Phase == phaseFailed ||
-				service.Status.Phase == phaseProgressing && !service.Status.PostgresReady {
+			if shouldRetryBinding(service.Status) {
 				next[index] = previous.next(service)
 			}
 		})
 	}
+
 	jobs.Wait()
 	clear(retries)
+
 	for _, state := range next {
 		if state.delay > 0 {
 			retries[state.uid] = state
 		}
 	}
+}
+
+func shouldRetryBinding(status api.Status) bool {
+	return status.Phase == phaseFailed ||
+		status.Phase == phaseProgressing && !status.PostgresReady
 }
 
 func (c controller) run(path string, service api.Service) {

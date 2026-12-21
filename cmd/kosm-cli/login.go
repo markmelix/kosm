@@ -23,6 +23,15 @@ const privateDirMode = 0o700
 
 const callbackURL = "http://127.0.0.1:43873/callback"
 
+var (
+	errOIDCConfig     = errors.New("the API returned invalid OIDC configuration")
+	errCodeExchange   = errors.New("could not exchange the authorization code with Authentik")
+	errSignInResponse = errors.New("invalid sign-in response from Authentik")
+	errSignInDenied   = errors.New("sign-in was denied")
+	errSessionMissing = errors.New("run kosm login first")
+	errSessionExpired = errors.New("run kosm login to start a new session")
+)
+
 type session struct {
 	Endpoint    string
 	AccessToken string
@@ -38,8 +47,9 @@ func login(ctx context.Context, endpoint string) error {
 	if err := client.json(ctx, http.MethodGet, "/v1/login", nil, &settings); err != nil {
 		return err
 	}
+
 	if !strings.HasPrefix(settings.Issuer, "https://") || settings.ClientID == "" {
-		return errors.New("The API returned invalid OIDC configuration")
+		return errOIDCConfig
 	}
 
 	provider, err := oidc.NewProvider(ctx, settings.Issuer)
@@ -60,19 +70,20 @@ func login(ctx context.Context, endpoint string) error {
 
 	token, err := config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return errors.New("Authentik could not exchange the authorization code")
+		return errCodeExchange
 	}
 
 	rawID, _ := token.Extra("id_token").(string)
 	id, err := provider.Verifier(&oidc.Config{ClientID: settings.ClientID}).Verify(ctx, rawID)
 	if err != nil || id.Nonce != nonce || token.AccessToken == "" {
-		return errors.New("Authentik returned an invalid sign-in response")
+		return errSignInResponse
 	}
 
 	client.token = token.AccessToken
 	if err := client.json(ctx, http.MethodGet, "/v1/session", nil, nil); err != nil {
 		return err
 	}
+
 	err = saveSession(
 		session{Endpoint: endpoint, AccessToken: token.AccessToken, Expiry: token.Expiry},
 	)
@@ -81,6 +92,7 @@ func login(ctx context.Context, endpoint string) error {
 	}
 
 	fmt.Println("Signed in")
+
 	return nil
 }
 
@@ -89,13 +101,14 @@ func authorizationCode(ctx context.Context, config oauth2.Config) (string, strin
 	if _, err := rand.Read(random[:]); err != nil {
 		return "", "", "", err
 	}
+
 	state := hex.EncodeToString(random[:32])
 	nonce := hex.EncodeToString(random[32:])
 	verifier := oauth2.GenerateVerifier()
 
 	listener, err := net.Listen("tcp4", "127.0.0.1:43873")
 	if err != nil {
-		return "", "", "", fmt.Errorf("Open the local sign-in callback: %w", err)
+		return "", "", "", fmt.Errorf("open the local sign-in callback: %w", err)
 	}
 
 	codes := make(chan string, 1)
@@ -104,14 +117,17 @@ func authorizationCode(ctx context.Context, config oauth2.Config) (string, strin
 		query := r.URL.Query()
 		if query.Get("state") != state {
 			http.Error(w, "Invalid sign-in callback", http.StatusBadRequest)
+
 			return
 		}
+
 		code := query.Get("code")
 		if code == "" {
 			http.Error(w, "Authentik did not authorize this sign-in", http.StatusForbidden)
 		} else {
 			fmt.Fprintln(w, "Return to the terminal to finish signing in.")
 		}
+
 		select {
 		case codes <- code:
 		default:
@@ -124,11 +140,13 @@ func authorizationCode(ctx context.Context, config oauth2.Config) (string, strin
 
 	address := config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce))
 	fmt.Printf("Open this URL to sign in:\n%s\n", address)
+
 	select {
 	case code := <-codes:
 		if code == "" {
-			return "", "", "", errors.New("Sign-in was denied")
+			return "", "", "", errSignInDenied
 		}
+
 		return code, verifier, nonce, nil
 	case <-ctx.Done():
 		return "", "", "", ctx.Err()
@@ -140,6 +158,7 @@ func sessionPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return filepath.Join(dir, "kosm", "session.json"), nil
 }
 
@@ -148,10 +167,12 @@ func loadSession(endpoint string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("Run kosm login first")
+		return "", errSessionMissing
 	}
+
 	if err != nil {
 		return "", err
 	}
@@ -160,10 +181,12 @@ func loadSession(endpoint string) (string, error) {
 	if err := json.Unmarshal(data, &current); err != nil {
 		return "", err
 	}
+
 	if endpoint != current.Endpoint || current.AccessToken == "" ||
 		!current.Expiry.IsZero() && time.Now().After(current.Expiry) {
-		return "", errors.New("Run kosm login to start a new session")
+		return "", errSessionExpired
 	}
+
 	return current.AccessToken, nil
 }
 
@@ -172,23 +195,29 @@ func saveSession(current session) error {
 	if err != nil {
 		return err
 	}
+
 	dir := filepath.Dir(path)
 	err = os.MkdirAll(dir, privateDirMode)
 	if err != nil {
 		return err
 	}
+
 	file, err := os.CreateTemp(dir, "session-")
 	if err != nil {
 		return err
 	}
+
 	defer os.Remove(file.Name())
 
 	if err := json.NewEncoder(file).Encode(current); err != nil {
 		file.Close()
+
 		return err
 	}
+
 	if err := file.Close(); err != nil {
 		return err
 	}
+
 	return os.Rename(file.Name(), path)
 }

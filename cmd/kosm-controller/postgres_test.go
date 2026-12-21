@@ -38,6 +38,7 @@ func (stub *bindingStub) Remove(api.Service) (bool, error) {
 	if stub.fail {
 		return false, errUnavailable
 	}
+
 	stub.removed++
 
 	return stub.ready, nil
@@ -47,14 +48,17 @@ func (stub *bindingStub) Do(method, path, _ string, input, _ any) error {
 	if method != http.MethodPatch || !strings.HasPrefix(path, "/services/demo") {
 		return errUnavailable
 	}
+
 	data, err := json.Marshal(input)
 	if err != nil {
 		return errUnavailable
 	}
+
 	before, err := json.Marshal(stub.service)
 	if err != nil {
 		return errUnavailable
 	}
+
 	after, err := jsonpatch.MergePatch(before, data)
 	stub.service = api.Service{}
 	if err != nil || json.Unmarshal(after, &stub.service) != nil {
@@ -88,26 +92,31 @@ func TestBindingLifecycle(t *testing.T) {
 	if service.Status.PostgresTarget != "original" || stub.calls != 0 {
 		t.Fatal("target not pinned first")
 	}
+
 	step()
 	if !slices.Contains(service.Metadata.Finalizers, databaseFinalizer) || stub.calls != 0 {
 		t.Fatal("missing cleanup guard")
 	}
+
 	stub.fail = true
 	service.Status.PostgresReady = true
 	step()
 	if service.Status.PostgresReady || service.Status.Phase != phaseProgressing || stub.calls != 1 {
 		t.Fatal("stale readiness or terminal failure")
 	}
+
 	stub.fail = false
 	step()
 	if service.Status.Phase != phaseProgressing || stub.calls != 2 {
 		t.Fatal("expected provisioning retry")
 	}
+
 	stub.ready = true
 	phase, _ := platform.bind(*service, &service.Status)
 	if phase != "" || !service.Status.PostgresReady {
 		t.Fatal("binding did not recover")
 	}
+
 	checkFinalizers(t, &stub, step)
 }
 
@@ -125,12 +134,14 @@ func checkFinalizers(t *testing.T, stub *bindingStub, step func()) {
 		!slices.Contains(service.Metadata.Finalizers, databaseFinalizer) {
 		t.Fatal("cleanup failure missing")
 	}
+
 	stub.fail = false
 	stub.ready = false
 	step()
 	if !slices.Contains(service.Metadata.Finalizers, databaseFinalizer) {
 		t.Fatal("removed finalizer too early")
 	}
+
 	stub.ready = true
 	step()
 	if stub.removed != 2 || !slices.Equal(service.Metadata.Finalizers, []string{"other"}) {
@@ -162,6 +173,7 @@ func TestReleaseHistoryMergePatch(t *testing.T) {
 		*stub.service.Status.Previous != paused {
 		t.Fatal("resume left stale release fields")
 	}
+
 	status.Previous = &resumed
 	err = platform.writeStatus("/services", stub.service, status)
 	if err != nil || *stub.service.Status.Previous != resumed {

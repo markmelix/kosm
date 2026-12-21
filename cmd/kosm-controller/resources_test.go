@@ -16,6 +16,7 @@ func TestIngressWildcardCertificate(t *testing.T) {
 	if _, ok := ingress["metadata"].(object)["annotations"]; ok {
 		t.Fatal("Shared TLS must skip per-service certificate issuance")
 	}
+
 	tls := ingress["spec"].(object)["tls"].([]object)
 	if tls[0]["secretName"] != "kosm-wildcard-tls" {
 		t.Fatal("Ingress must select the shared TLS Secret")
@@ -40,25 +41,30 @@ func TestPostgresPodBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	before, err := json.Marshal(platform.deployment(service))
 	if err != nil || bytes.Contains(before, []byte(postgres.DSNKey)) {
 		t.Fatal("ordinary workload received a binding")
 	}
+
 	service.Spec.Postgres = "preview-db"
 	service.Spec.Retention = api.Retain
 	phase, _ := platform.bind(service, &service.Status)
 	if phase != phaseFailed {
 		t.Fatal("controller must reject an unconfigured cluster")
 	}
+
 	after, err := json.Marshal(platform.deployment(service))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, field := range []string{postgres.DSNKey, "secretKeyRef", platform.postgres.SecretName(service), "ca.crt"} {
 		if !bytes.Contains(after, []byte(field)) {
 			t.Fatalf("missing binding field %s", field)
 		}
 	}
+
 	if bytes.Contains(after, []byte("postgresql://")) {
 		t.Fatal("DSN should not be in the Deployment")
 	}

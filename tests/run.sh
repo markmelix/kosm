@@ -29,12 +29,8 @@ trap cleanup EXIT
 GOBIN="$work" go install sigs.k8s.io/kind@v0.30.0
 kind create cluster --name "$cluster" --wait 120s
 for component in controller api; do
-  file=Dockerfile
-  if [[ $component == api ]]; then
-    file=Dockerfile.api
-  fi
   image="kosm-test/$component:$cluster"
-  docker build -f "$file" -t "$image" .
+  docker build -f "docker/Dockerfile.$component" -t "$image" .
   kind load docker-image --name "$cluster" "$image"
   docker image rm "$image"
   image=

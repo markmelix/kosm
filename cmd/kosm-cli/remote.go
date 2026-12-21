@@ -45,11 +45,13 @@ func (c remoteClient) json(ctx context.Context, method, path string, input, outp
 	if err != nil {
 		return err
 	}
+
 	defer body.Close()
 
 	if output != nil {
 		return json.NewDecoder(body).Decode(output)
 	}
+
 	return nil
 }
 
@@ -63,13 +65,16 @@ func (c remoteClient) request(
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Path != "" {
 		return nil, errors.New("KOSM_API_URL must be an HTTPS origin")
 	}
+
 	request, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, input)
 	if err != nil {
 		return nil, err
 	}
+
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
 	}
+
 	request.Header.Set("Content-Type", kind)
 
 	client := http.Client{
@@ -82,6 +87,7 @@ func (c remoteClient) request(
 	if err != nil {
 		return nil, err
 	}
+
 	if response.StatusCode >= 300 {
 		defer response.Body.Close()
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
@@ -91,6 +97,7 @@ func (c remoteClient) request(
 			message: string(bytes.TrimSpace(message)),
 		}
 	}
+
 	return response.Body, nil
 }
 
@@ -107,12 +114,14 @@ func (c cli) remoteBuild(ctx context.Context) (api.Service, error) {
 	if err != nil {
 		return api.Service{}, err
 	}
+
 	defer os.Remove(contextFile.Name())
 	defer contextFile.Close()
 
 	if err := buildcontext.Write(contextFile, "."); err != nil {
 		return api.Service{}, err
 	}
+
 	if _, err := contextFile.Seek(0, io.SeekStart); err != nil {
 		return api.Service{}, err
 	}
@@ -123,15 +132,18 @@ func (c cli) remoteBuild(ctx context.Context) (api.Service, error) {
 		query.Set("postgres", pg.Cluster)
 		query.Set("retention", pg.Retention)
 	}
+
 	path := c.remotePath() + "/build?" + query.Encode()
 	body, err := c.remote.request(ctx, http.MethodPost, path, "application/x-tar", contextFile)
 	if err != nil {
 		return api.Service{}, err
 	}
+
 	defer body.Close()
 
 	var service api.Service
 	err = json.NewDecoder(body).Decode(&service)
+
 	return service, err
 }
 
@@ -159,6 +171,7 @@ func (c cli) remoteDestroy(ctx context.Context) error {
 			if errors.As(err, &response) && response.code == http.StatusNotFound {
 				return nil
 			}
+
 			return err
 		}
 	}

@@ -45,6 +45,7 @@ jobs:
         id: image
         uses: docker/build-push-action@v6
         with:
+          file: docker/Dockerfile.controller
           context: .
           platforms: linux/amd64
           push: true
@@ -60,7 +61,7 @@ jobs:
         id: api
         uses: docker/build-push-action@v6
         with:
-          file: Dockerfile.api
+          file: docker/Dockerfile.api
           context: .
           platforms: linux/amd64
           push: true

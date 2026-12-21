@@ -19,19 +19,22 @@ func (c controller) reconcile(path string, service api.Service) error {
 	if service.Metadata.DeletionTimestamp != nil {
 		return c.finalize(path, service)
 	}
+
 	if c.requiresRegistration(service) {
 		return c.register(path, service)
 	}
+
+	host := service.Metadata.Name + "." + c.domain
+	status := c.rolloutStatus(service, host)
+
+	return c.writeStatus(path, service, status)
+}
+
+func (c controller) rolloutStatus(service api.Service, host string) api.Status {
 	status := service.Status
 	status.ObservedGeneration = service.Metadata.Generation
 	status.PostgresReady = false
-
-	scheme := httpScheme
-	if c.certificateName("") != "" {
-		scheme = "https"
-	}
-	host := service.Metadata.Name + "." + c.domain
-	status.URL = scheme + "://" + host
+	status.URL = c.serviceURL(host)
 
 	status.Phase, status.Message = c.rollout(service, host, &status)
 	if status.Phase == phaseReady && (status.Current == nil || *status.Current != service.Spec) {
@@ -39,17 +42,24 @@ func (c controller) reconcile(path string, service api.Service) error {
 		status.Current = &service.Spec
 	}
 
-	return c.writeStatus(path, service, status)
+	return status
+}
+
+func (c controller) serviceURL(host string) string {
+	scheme := httpScheme
+	if c.certificateName("") != "" {
+		scheme = "https"
+	}
+
+	return scheme + "://" + host
 }
 
 func (c controller) writeStatus(path string, service api.Service, status api.Status) error {
 	if reflect.DeepEqual(status, service.Status) {
 		return nil
 	}
-	patch := object{
-		metadataKey: object{"resourceVersion": service.Metadata.ResourceVersion},
-		"status":    status,
-	}
+
+	patch := api.NewStatusPatch(service.Metadata.ResourceVersion, status)
 
 	err := c.client.Do(
 		http.MethodPatch,
@@ -77,6 +87,7 @@ func (c controller) rollout(
 	if service.Spec.PostgresPaused && service.Spec.Postgres == "" {
 		return phaseFailed, "Cannot pause an absent database"
 	}
+
 	if !c.validService(service) {
 		return phaseFailed, "Service name or image does not match the platform policy"
 	}
@@ -94,6 +105,23 @@ func (c controller) rollout(
 func (c controller) applyWorkload(service api.Service, host string) (string, string) {
 	name := service.Metadata.Name + "-" + service.Metadata.UID[:8]
 	base := "/namespaces/" + c.namespace
+	deployment, err := c.applyWorkloadResources(service, host, name, base)
+	if err != nil {
+		return phaseFailed, err.Error()
+	}
+
+	phase, message := deploymentRollout(deployment)
+	if phase != phaseReady {
+		return phase, message
+	}
+
+	return c.endpointState(name, base)
+}
+
+func (c controller) applyWorkloadResources(
+	service api.Service,
+	host, name, base string,
+) (deploymentState, error) {
 	var deployment deploymentState
 
 	err := c.apply(
@@ -104,8 +132,9 @@ func (c controller) applyWorkload(service api.Service, host string) (string, str
 		&deployment,
 	)
 	if err != nil {
-		return phaseFailed, err.Error()
+		return deployment, err
 	}
+
 	err = c.apply(
 		"/api/v1"+base+"/services",
 		name,
@@ -114,8 +143,9 @@ func (c controller) applyWorkload(service api.Service, host string) (string, str
 		nil,
 	)
 	if err != nil {
-		return phaseFailed, err.Error()
+		return deployment, err
 	}
+
 	err = c.apply(
 		"/apis/networking.k8s.io/v1"+base+"/ingresses",
 		name,
@@ -124,13 +154,17 @@ func (c controller) applyWorkload(service api.Service, host string) (string, str
 		nil,
 	)
 	if err != nil {
-		return phaseFailed, err.Error()
+		return deployment, err
 	}
 
+	return deployment, nil
+}
+
+func deploymentRollout(deployment deploymentState) (string, string) {
 	if deployment.Status.ObservedGeneration >= deployment.Metadata.Generation {
 		if deployment.Status.UpdatedReplicas == 1 && deployment.Status.Replicas == 1 &&
 			deployment.Status.AvailableReplicas == 1 {
-			return c.endpointState(name, base)
+			return phaseReady, ""
 		}
 
 		for _, condition := range deployment.Status.Conditions {
@@ -166,9 +200,11 @@ func (c controller) endpointState(name, base string) (string, string) {
 	if errors.As(err, &apiError) && apiError.Code == http.StatusNotFound {
 		return phaseProgressing, "Waiting for cert-manager to create the Certificate"
 	}
+
 	if err != nil {
 		return phaseFailed, err.Error()
 	}
+
 	for _, condition := range certificate.Status.Conditions {
 		if condition.Type == phaseReady {
 			if condition.Status == "True" {

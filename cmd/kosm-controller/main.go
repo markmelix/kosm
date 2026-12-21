@@ -1,3 +1,4 @@
+// Package main reconciles Kosm services and their Kubernetes resources.
 package main
 
 import (
@@ -46,6 +47,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	defer provider.Close()
 	c.postgres = provider
 	log.Print("Starting service reconciliation")

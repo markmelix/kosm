@@ -1,3 +1,4 @@
+// Package main serves authenticated builds and deployment operations through the Kosm API.
 package main
 
 import (
@@ -21,12 +22,6 @@ var errConfiguration = errors.New(
 	"configure the HTTPS OIDC issuer, client ID, group, namespace, registry and TCP BuildKit endpoint",
 )
 
-func (s server) allowed(spec api.Spec) bool {
-	return (!spec.PostgresPaused || spec.Postgres != "") &&
-		api.ValidPostgres(spec.Postgres, spec.Retention) &&
-		(spec.Postgres == "" || slices.Contains(s.clusters, spec.Postgres))
-}
-
 type server struct {
 	clusters  []string
 	client    *kube.Client
@@ -41,7 +36,20 @@ type server struct {
 }
 
 func main() {
-	s := server{
+	platform := serverFromEnv()
+	err := platform.configure()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	serve(platform.routes())
+}
+
+func serverFromEnv() server {
+	return server{
+		client:   nil,
+		provider: nil,
+		verifier: nil,
 		clusters: strings.Split(os.Getenv("KOSM_POSTGRES_CLUSTERS"), ","),
 		login: api.LoginConfig{
 			Issuer:   os.Getenv("KOSM_OIDC_ISSUER"),
@@ -53,10 +61,9 @@ func main() {
 		builder:   os.Getenv("KOSM_BUILDKIT_ADDR"),
 		builds:    make(chan struct{}, 1),
 	}
-	if err := s.configure(); err != nil {
-		log.Fatal(err)
-	}
+}
 
+func (s server) routes() *http.ServeMux {
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -73,6 +80,10 @@ func main() {
 	routes.HandleFunc("DELETE /v1/services/{name}", s.authorize(s.destroy))
 	routes.HandleFunc("GET /v1/services/{name}/logs", s.authorize(s.logs))
 
+	return routes
+}
+
+func serve(routes *http.ServeMux) {
 	log.Print("Listening on :8080")
 	log.Fatal((&http.Server{
 		Addr: ":8080", Handler: routes, ReadHeaderTimeout: 5 * time.Second,
@@ -99,9 +110,11 @@ func (s *server) configure() error {
 	if err != nil {
 		return err
 	}
+
 	s.verifier = s.provider.Verifier(
 		verifierConfig(s.login.ClientID),
 	)
+
 	return nil
 }
 
@@ -111,6 +124,7 @@ func (s server) authorize(next http.HandlerFunc) http.HandlerFunc {
 		kind, token, ok := strings.Cut(value, " ")
 		if !ok || !strings.EqualFold(kind, "Bearer") || token == "" {
 			http.Error(w, "Run kosm login", http.StatusUnauthorized)
+
 			return
 		}
 
@@ -120,6 +134,7 @@ func (s server) authorize(next http.HandlerFunc) http.HandlerFunc {
 		id, err := s.verifier.Verify(ctx, token)
 		if err != nil || id.Subject == "" {
 			http.Error(w, "Invalid or expired session. Run kosm login", http.StatusUnauthorized)
+
 			return
 		}
 
@@ -128,11 +143,13 @@ func (s server) authorize(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if err := id.Claims(&claims); err != nil || !slices.Contains(claims.Groups, s.group) {
 			http.Error(w, "Kosm sandbox access is required", http.StatusForbidden)
+
 			return
 		}
 
 		if name := r.PathValue("name"); name != "" && !api.ValidName(name) {
 			http.Error(w, "Invalid service name", http.StatusBadRequest)
+
 			return
 		}
 
@@ -153,12 +170,15 @@ func kubeError(w http.ResponseWriter, err error) {
 		switch apiError.Code {
 		case http.StatusNotFound:
 			http.Error(w, "Service not found", apiError.Code)
+
 			return
 		case http.StatusConflict:
 			http.Error(w, "Service changed. Retry with its current configuration", apiError.Code)
+
 			return
 		}
 	}
+
 	log.Print(fmt.Errorf("service operation: %w", err))
 	http.Error(w, "Kubernetes request failed", http.StatusBadGateway)
 }

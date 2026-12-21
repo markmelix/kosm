@@ -126,10 +126,18 @@ def changes_platform(commit: str) -> bool:
         ],
         text=True,
     ).splitlines()
+    platform_dirs = (
+        "cmd/",
+        "deploy/",
+        "docker/",
+        "internal/",
+        "install/",
+        "install-remote/",
+    )
     for path in paths:
         if path.endswith((".md", "_test.go")):
             continue
-        if path.startswith(("cmd/", "internal/", "install/", "install-remote/")):
+        if path.startswith(platform_dirs):
             return True
         if path in {"Dockerfile", "Dockerfile.api", "go.mod", "go.sum"}:
             return True

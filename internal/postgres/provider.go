@@ -1,30 +1,24 @@
+// Package postgres reconciles PostgreSQL bindings and retires them according to their retention policy.
 package postgres
 
 import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/lib/pq"
 	"github.com/markmelix/kosm/internal/api"
-	"github.com/markmelix/kosm/internal/kube"
 )
 
 const (
@@ -93,13 +87,16 @@ func Load(file, namespace string, client Client) (*Provider, error) {
 	if file == "" {
 		return provider, nil
 	}
+
 	data, err := os.ReadFile(filepath.Clean(file))
 	if err != nil {
 		return nil, fmt.Errorf("read PostgreSQL configuration: %w", err)
 	}
+
 	if json.Unmarshal(data, &provider.targets) != nil {
 		return nil, errConfig
 	}
+
 	for name, cfg := range provider.targets {
 		err = cfg.open(name)
 		if err != nil {
@@ -107,6 +104,7 @@ func Load(file, namespace string, client Client) (*Provider, error) {
 
 			return nil, err
 		}
+
 		provider.targets[name] = cfg
 	}
 
@@ -122,15 +120,18 @@ func (cfg *target) open(name string) error {
 		len(cfg.Key) < 32 {
 		return errIncomplete
 	}
+
 	var err error
 	cfg.ca, err = os.ReadFile(filepath.Clean(cfg.CAFile))
 	if err != nil {
 		return fmt.Errorf("read PostgreSQL CA: %w", err)
 	}
+
 	connector, err := pq.NewConnector(cfg.dsn("postgres", cfg.User, cfg.Password, cfg.CAFile))
 	if err != nil {
 		return errWriter
 	}
+
 	const poolSize = 4
 	cfg.pool = sql.OpenDB(connector)
 	cfg.pool.SetMaxOpenConns(poolSize)
@@ -153,6 +154,7 @@ func (provider *Provider) Allows(cluster string) bool {
 	if provider == nil {
 		return false
 	}
+
 	_, ok := provider.targets[cluster]
 
 	return ok
@@ -175,6 +177,7 @@ func (provider *Provider) Target(service api.Service) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	cfg := provider.targets[service.Spec.Postgres]
 	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
 	defer cancel()
@@ -184,17 +187,6 @@ func (provider *Provider) Target(service api.Service) (string, error) {
 	}
 
 	return fingerprint, nil
-}
-
-func (provider *Provider) SecretName(service api.Service) string {
-	cfg := provider.targets[service.Spec.Postgres]
-	binding := identity(provider.namespace, service.Metadata.UID)
-	user := principalPrefix + binding
-	fingerprint := cfg.password(
-		"secret:" + cfg.dsn(user, user, cfg.password(binding), CAPath) + "\x00" + string(cfg.ca),
-	)
-
-	return "kosm-pg-" + fingerprint[:32]
 }
 
 func (provider *Provider) Ensure(service api.Service) (bool, error) {
@@ -212,22 +204,25 @@ func (provider *Provider) Remove(service api.Service) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	cfg := provider.targets[service.Spec.Postgres]
 	binding := identity(provider.namespace, service.Metadata.UID)
 	_, _, err = provider.lookup(cfg, service, binding)
 	if err != nil {
 		return false, err
 	}
-	drained, err := cfg.role(binding, api.Retain)
+
+	drained, err := cfg.suspendLogin(binding)
 	if err != nil || !drained || service.Spec.Retention == api.Retain {
 		return drained, err
 	}
+
 	gone, err := provider.removeDatabase(cfg, service, binding)
 	if err != nil || !gone {
 		return false, err
 	}
 
-	return cfg.role(binding, "")
+	return cfg.dropRole(binding)
 }
 
 func (provider *Provider) fingerprint(service api.Service) (string, error) {
@@ -235,6 +230,7 @@ func (provider *Provider) fingerprint(service api.Service) (string, error) {
 	if !ok {
 		return "", errTarget
 	}
+
 	var cluster struct{ Metadata api.Metadata }
 	path := "/apis/postgresql.cnpg.io/v1/namespaces/" + cfg.Namespace + "/clusters/" + service.Spec.Postgres
 	if provider.client.Do(http.MethodGet, path, "", nil, &cluster) != nil ||
@@ -251,6 +247,7 @@ func (provider *Provider) ensure(service api.Service) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	cfg := provider.targets[service.Spec.Postgres]
 	binding := identity(provider.namespace, service.Metadata.UID)
 	password := cfg.password(binding)
@@ -259,41 +256,50 @@ func (provider *Provider) ensure(service api.Service) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if record != nil && !record.applied() {
+
+	if record == nil {
+		return provider.provisionDatabase(cfg, service, binding, password)
+	}
+
+	if !record.applied() {
 		return false, nil
 	}
-	if record == nil && retained(service) {
-		return false, errLost
-	}
-	if record != nil {
-		ready, probeErr := provider.healthy(service, record, cfg, binding, password)
-		if probeErr != nil {
-			return false, probeErr
-		}
-		if ready {
-			return provider.publish(service, cfg, user, password)
-		}
-	}
-	proof, err := verifier(password)
-	if err != nil {
-		return false, errRole
-	}
-	ready, err := cfg.role(binding, proof)
+
+	ready, err := provider.healthy(service, record, cfg, binding, password)
 	if err != nil {
 		return false, err
 	}
-	if record == nil {
-		return provider.database(cfg, service, binding)
-	}
+
 	if !ready {
-		return false, nil
-	}
-	err = cfg.probe(user, password)
-	if err != nil {
-		return false, diagnose("login", err)
+		ready, err = cfg.enableLogin(binding, password)
+		if err != nil || !ready {
+			return false, err
+		}
+
+		err = cfg.probe(user, password)
+		if err != nil {
+			return false, diagnose("login", err)
+		}
 	}
 
 	return provider.publish(service, cfg, user, password)
+}
+
+func (provider *Provider) provisionDatabase(
+	cfg target,
+	service api.Service,
+	binding, password string,
+) (bool, error) {
+	if retained(service) {
+		return false, errLost
+	}
+
+	_, err := cfg.enableLogin(binding, password)
+	if err != nil {
+		return false, err
+	}
+
+	return provider.database(cfg, service, binding)
 }
 
 func retained(service api.Service) bool {
@@ -323,20 +329,25 @@ func (provider *Provider) healthy(
 		time.Now().Before(last.until) {
 		return true, nil
 	}
-	created, err := cfg.role(binding, "verify")
+
+	created, err := cfg.hasDatabase(binding)
 	if err != nil {
 		return false, err
 	}
+
 	if !created && retained(service) {
 		return false, errLost
 	}
+
 	err = cfg.probe(principalPrefix+binding, password)
 	if loginRejected(err) {
 		return false, nil
 	}
+
 	if err != nil {
 		return false, diagnose("probe", err)
 	}
+
 	const interval = 3 * time.Minute
 	check := verified{version: version, until: time.Now().Add(interval)}
 	provider.checks.Store(uid, check)
@@ -352,49 +363,16 @@ func loginRejected(err error) bool {
 		(problem.Code == "28P01" || problem.Code == "28000" && strings.Contains(problem.Message, "not permitted to log in"))
 }
 
-func (cfg *target) probe(user, password string) error {
-	connector, err := pq.NewConnector(cfg.dsn(user, user, password, cfg.CAFile))
-	if err != nil {
-		return errWriter
-	}
-	conn := sql.OpenDB(connector)
-	defer func() { _ = conn.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
-	defer cancel()
-
-	err = conn.PingContext(ctx)
-	if err != nil {
-		return fmt.Errorf("probe: %w", err)
-	}
-
-	return nil
-}
-
-func diagnose(stage string, err error) error {
-	category := "connection"
-	var problem *pq.Error
-	var tlsError *tls.CertificateVerificationError
-	switch {
-	case errors.As(err, &problem):
-		category = string(problem.Code)
-	case errors.As(err, &tlsError):
-		category = "tls"
-	case errors.Is(err, context.DeadlineExceeded):
-		category = "timeout"
-	}
-	slog.Warn("PostgreSQL reconciliation", "stage", stage, "category", category)
-
-	return errRole
-}
-
 func (provider *Provider) verify(service api.Service) error {
 	if !provider.permitted(service) {
 		return errBinding
 	}
+
 	targetID, err := provider.fingerprint(service)
 	if err != nil {
 		return err
 	}
+
 	if service.Status.PostgresTarget != targetID {
 		return errTarget
 	}
@@ -412,345 +390,4 @@ func (cfg *target) password(binding string) string {
 	mac.Write([]byte(binding))
 
 	return hex.EncodeToString(mac.Sum(nil))
-}
-
-func (cfg *target) dsn(database, user, password, ca string) string {
-	params := url.Values{"sslmode": {"verify-full"}, "sslrootcert": {ca}, "connect_timeout": {"5"}}
-	var endpoint url.URL
-	endpoint.Scheme = "postgresql"
-	endpoint.Host = net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port)))
-	endpoint.Path = "/" + database
-	endpoint.User = url.UserPassword(user, password)
-	endpoint.RawQuery = params.Encode()
-
-	return endpoint.String()
-}
-
-type writer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func (cfg *target) verifyWriter(ctx context.Context, conn writer) error {
-	var systemID string
-	err := conn.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").
-		Scan(&systemID)
-	if err != nil {
-		return diagnose("identity", err)
-	}
-	if systemID != cfg.SystemID {
-		return errTarget
-	}
-
-	return nil
-}
-
-func (cfg *target) role(binding, proof string) (bool, error) {
-	record := cfg.pool
-	ctx, cancel := context.WithTimeout(context.Background(), roleTimeout)
-	defer cancel()
-	transaction, err := record.BeginTx(ctx, nil)
-	if err != nil {
-		return false, diagnose("connect", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-	err = cfg.verifyWriter(ctx, transaction)
-	if err != nil {
-		return false, err
-	}
-	ready, err := reconcileRole(ctx, transaction, principalPrefix+binding, proof)
-	if err != nil {
-		return false, err
-	}
-	err = transaction.Commit()
-	if err != nil {
-		return false, diagnose("commit", err)
-	}
-	if proof == api.Retain {
-		var drained bool
-		err = record.QueryRowContext(ctx, `WITH sessions AS MATERIALIZED (
- SELECT pid FROM pg_stat_activity WHERE usename=$1
- ) SELECT count(pg_terminate_backend(pid))=0 FROM sessions`, principalPrefix+binding).
-			Scan(&drained)
-		if err != nil {
-			return false, diagnose("drain", err)
-		}
-
-		return drained, nil
-	}
-
-	return ready, nil
-}
-
-func reconcileRole(ctx context.Context, transaction *sql.Tx, name, proof string) (bool, error) {
-	_, err := transaction.ExecContext(
-		ctx,
-		"SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-		name,
-	)
-	if err != nil {
-		return false, diagnose("lock", err)
-	}
-	const inspect = `SELECT r.oid IS NOT NULL, d.oid IS NOT NULL,
- (r.oid IS NULL OR (NOT r.rolsuper AND NOT r.rolcreaterole AND NOT r.rolcreatedb
- AND NOT r.rolreplication AND NOT r.rolbypassrls
- AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
- AND EXISTS (SELECT FROM pg_auth_members m WHERE m.roleid=r.oid
- AND m.member=current_user::regrole AND m.admin_option AND pg_has_role(r.oid,'USAGE'))))
- AND (d.oid IS NULL OR d.datdba IS NOT DISTINCT FROM r.oid)
- FROM (SELECT $1::text AS principal) p
- LEFT JOIN pg_roles r ON r.rolname=p.principal
- LEFT JOIN pg_database d ON d.datname=p.principal`
-	var exists, created, managed bool
-	err = transaction.QueryRowContext(ctx, inspect, name).Scan(&exists, &created, &managed)
-	if err != nil {
-		return false, diagnose("inspect", err)
-	}
-	if !managed {
-		return false, errBinding
-	}
-
-	return applyRole(ctx, transaction, pq.QuoteIdentifier(name), proof, exists, created)
-}
-
-func applyRole(
-	ctx context.Context,
-	transaction *sql.Tx,
-	role, proof string,
-	exists, created bool,
-) (bool, error) {
-	switch proof {
-	case "verify":
-		return created, nil
-	case api.Retain:
-		if !exists {
-			return true, nil
-		}
-
-		return true, execute(ctx, transaction, "ALTER ROLE "+role+" NOLOGIN PASSWORD NULL")
-	case "":
-		if created {
-			return false, errOrphan
-		}
-		if !exists {
-			return true, nil
-		}
-
-		return true, execute(ctx, transaction, "DROP ROLE "+role)
-	default:
-		if !exists {
-			return false, execute(
-				ctx,
-				transaction,
-				"SET LOCAL createrole_self_grant = 'inherit'",
-				"CREATE ROLE "+role+" NOLOGIN NOINHERIT",
-			)
-		}
-		if !created {
-			return false, nil
-		}
-
-		return true, execute(
-			ctx,
-			transaction,
-			"REVOKE ALL ON DATABASE "+role+" FROM PUBLIC",
-			"ALTER ROLE "+role+" LOGIN PASSWORD "+pq.QuoteLiteral(proof),
-		)
-	}
-}
-
-func execute(ctx context.Context, transaction *sql.Tx, statements ...string) error {
-	for _, statement := range statements {
-		_, err := transaction.ExecContext(ctx, statement)
-		if err != nil {
-			return diagnose("role", err)
-		}
-	}
-
-	return nil
-}
-
-type object = map[string]any
-
-func (provider *Provider) publish(
-	service api.Service,
-	cfg target,
-	user, password string,
-) (bool, error) {
-	owner := object{
-		apiVersionKey: api.Version,
-		kindKey:       api.Kind,
-		nameKey:       service.Metadata.Name,
-		"uid":         service.Metadata.UID,
-		"controller":  true,
-	}
-	secret := object{
-		apiVersionKey: "v1",
-		kindKey:       "Secret",
-		"immutable":   true,
-		metadataKey: object{
-			nameKey:           provider.SecretName(service),
-			"ownerReferences": []object{owner},
-		},
-		"data": map[string][]byte{
-			DSNKey:   []byte(cfg.dsn(user, user, password, CAPath)),
-			"ca.crt": cfg.ca,
-		},
-	}
-	base := "/api/v1/namespaces/" + provider.namespace + "/secrets"
-	path := base + "/" + provider.SecretName(service)
-	err := provider.checkSecret(path, owner, secret)
-	if !hasCode(err, http.StatusNotFound) {
-		return err == nil, publishResult(err)
-	}
-	err = provider.client.Do(
-		http.MethodPost, base,
-		"application/json",
-		secret,
-		nil,
-	)
-	if err != nil && !hasCode(err, http.StatusConflict) {
-		return false, errPublish
-	}
-
-	err = provider.checkSecret(path, owner, secret)
-
-	return err == nil, publishResult(err)
-}
-
-func (provider *Provider) checkSecret(path string, owner, secret object) error {
-	var actual struct {
-		Metadata struct {
-			OwnerReferences   []object
-			DeletionTimestamp *string
-		}
-		Immutable bool
-		Data      map[string][]byte
-	}
-	err := provider.client.Do(http.MethodGet, path, "", nil, &actual)
-	if err != nil {
-		return fmt.Errorf("read binding: %w", err)
-	}
-	if !actual.Immutable || actual.Metadata.DeletionTimestamp != nil ||
-		!reflect.DeepEqual(actual.Metadata.OwnerReferences, []object{owner}) ||
-		!reflect.DeepEqual(actual.Data, secret["data"]) {
-		return errSecret
-	}
-
-	return nil
-}
-
-func publishResult(err error) error {
-	if err != nil && !errors.Is(err, errSecret) {
-		return errPublish
-	}
-
-	return err
-}
-
-func hasCode(err error, code int) bool {
-	var problem *kube.Error
-
-	return errors.As(err, &problem) && problem.Code == code
-}
-
-type database struct {
-	Metadata api.Metadata
-	Spec     struct {
-		Cluster                                    struct{ Name string }
-		Name, Owner, DatabaseReclaimPolicy, Ensure string
-	}
-	Status struct {
-		Applied            bool
-		ObservedGeneration int64
-	}
-}
-
-func (record *database) applied() bool {
-	return record.Metadata.DeletionTimestamp == nil && record.Status.Applied &&
-		record.Metadata.Generation > 0 &&
-		record.Status.ObservedGeneration == record.Metadata.Generation
-}
-
-func (provider *Provider) lookup(
-	cfg target,
-	service api.Service,
-	binding string,
-) (string, *database, error) {
-	base := "/apis/postgresql.cnpg.io/v1/namespaces/" + cfg.Namespace + "/databases"
-	var record database
-	err := provider.client.Do(http.MethodGet, base+"/kosm-"+binding, "", nil, &record)
-	if hasCode(err, http.StatusNotFound) {
-		return base, nil, nil
-	}
-	if err != nil {
-		return base, nil, errInspect
-	}
-	if record.Spec.Cluster.Name != service.Spec.Postgres ||
-		record.Spec.Name != principalPrefix+binding ||
-		record.Spec.Owner != record.Spec.Name ||
-		record.Spec.DatabaseReclaimPolicy != service.Spec.Retention ||
-		record.Spec.Ensure != "present" ||
-		record.Metadata.UID == "" {
-		return base, nil, errBinding
-	}
-
-	return base, &record, nil
-}
-
-func (provider *Provider) database(cfg target, service api.Service, binding string) (bool, error) {
-	base, record, err := provider.lookup(cfg, service, binding)
-	if err != nil {
-		return false, err
-	}
-	if record != nil {
-		return record.applied(), nil
-	}
-	request := object{
-		apiVersionKey: "postgresql.cnpg.io/v1",
-		kindKey:       "Database",
-		metadataKey:   object{nameKey: resourcePrefix + binding},
-		"spec": object{
-			"cluster":               object{nameKey: service.Spec.Postgres},
-			nameKey:                 principalPrefix + binding,
-			"owner":                 principalPrefix + binding,
-			"databaseReclaimPolicy": service.Spec.Retention,
-			"ensure":                "present",
-		},
-	}
-	if provider.client.Do(http.MethodPost, base, "application/json", request, nil) != nil {
-		return false, errCreate
-	}
-
-	return false, nil
-}
-
-func (provider *Provider) removeDatabase(
-	cfg target,
-	service api.Service,
-	binding string,
-) (bool, error) {
-	base, record, err := provider.lookup(cfg, service, binding)
-	if err != nil || record == nil {
-		return record == nil, err
-	}
-	if record.Metadata.DeletionTimestamp != nil {
-		return false, nil
-	}
-	opts := object{
-		"preconditions": object{
-			"uid":             record.Metadata.UID,
-			"resourceVersion": record.Metadata.ResourceVersion,
-		},
-	}
-	if provider.client.Do(
-		http.MethodDelete,
-		base+"/kosm-"+binding,
-		"application/json",
-		opts,
-		nil,
-	) != nil {
-		return false, errRetire
-	}
-
-	return false, nil
 }

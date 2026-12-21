@@ -1,3 +1,4 @@
+// Package postgres_test exercises provisioning and cleanup with a disposable PostgreSQL server.
 package postgres_test
 
 import (
@@ -17,28 +18,32 @@ import (
 )
 
 type fixture struct {
-	miss     string
-	test     *testing.T
-	records  map[string][]byte
-	bindings map[string]string
+	miss                 string
+	failNextSecretCreate bool
+	test                 *testing.T
+	records              map[string][]byte
+	bindings             map[string]string
 }
 
 func TestPreviewRoles(t *testing.T) {
 	if os.Getenv("KOSM_TEST_POSTGRES") != "1" {
 		t.Skip("set KOSM_TEST_POSTGRES=1 to run disposable PostgreSQL")
 	}
+
 	t.Setenv("PGUSER", "testadmin")
 	file := startPostgres(t)
 	cluster := &fixture{
-		miss:     "",
-		test:     t,
-		records:  map[string][]byte{},
-		bindings: map[string]string{},
+		miss:                 "",
+		failNextSecretCreate: false,
+		test:                 t,
+		records:              map[string][]byte{},
+		bindings:             map[string]string{},
 	}
 	provider, err := postgres.Load(file, "preview", cluster)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(provider.Close)
 	first := preview("one", "delete")
 	second := preview("two", api.Retain)
@@ -46,7 +51,9 @@ func TestPreviewRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	second.Status.PostgresTarget = first.Status.PostgresTarget
+
 	for _, service := range []api.Service{first, second} {
 		ensure(t, provider, service, false)
 		ensure(t, provider, service, true)
@@ -56,13 +63,16 @@ func TestPreviewRoles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		closeDB(t, conn)
 	}
+
 	one := cluster.bindings[provider.SecretName(first)]
 	two := cluster.bindings[provider.SecretName(second)]
 	checkDenied(t, one, two)
 	checkDenied(t, two, one)
 	ensure(t, provider, first, true)
+	checkSecretPublishRetry(t, provider, cluster, first, one)
 	checkDrift(t, provider, cluster, first, one)
 	checkMissingRetained(t, provider, cluster, second, two)
 	checkRow(t, one)
@@ -74,6 +84,28 @@ func TestPreviewRoles(t *testing.T) {
 	if len(cluster.records) != 4 {
 		t.Fatal("wrong database retention")
 	}
+}
+
+func checkSecretPublishRetry(
+	t *testing.T,
+	provider *postgres.Provider,
+	cluster *fixture,
+	service api.Service,
+	dsn string,
+) {
+	t.Helper()
+
+	secret := "/api/v1/namespaces/preview/secrets/" + provider.SecretName(service)
+	delete(cluster.records, secret)
+	cluster.failNextSecretCreate = true
+
+	ready, err := provider.Ensure(service)
+	if ready || err == nil || postgres.Terminal(err) {
+		t.Fatalf("expected a retryable publish error, got ready=%t, err=%v", ready, err)
+	}
+
+	ensure(t, provider, service, true)
+	checkRow(t, dsn)
 }
 
 func checkMissingRetained(
@@ -98,6 +130,7 @@ func checkMissingRetained(
 	if ready || !postgres.Terminal(err) || cluster.records[path] != nil {
 		t.Fatal("silently recreated a retained database")
 	}
+
 	cluster.records[path] = record
 	ensure(t, provider, service, true)
 }
@@ -121,6 +154,7 @@ func checkDrift(
 	if ready || !postgres.Terminal(err) {
 		t.Fatal("accepted foreign immutable Secret on conflict")
 	}
+
 	cluster.records[secret] = original
 	role := strings.TrimPrefix(parse(t, dsn).Path, "/")
 	ensure(t, provider, service, true)
@@ -136,6 +170,7 @@ func checkDrift(
 		1,
 	)
 	record := cluster.records[path]
+
 	for _, change := range [][2]string{
 		{`"observedGeneration":2`, `"observedGeneration":1`},
 		{`"applied":true`, `"applied":false`},
@@ -144,11 +179,13 @@ func checkDrift(
 		cluster.records[path] = []byte(strings.Replace(string(record), change[0], change[1], 1))
 		ensure(t, provider, service, false)
 	}
+
 	delete(cluster.records, path)
 	_, err = provider.Remove(service)
 	if err == nil {
 		t.Fatal("orphaned database ignored")
 	}
+
 	cluster.records[path] = record
 	ensure(t, provider, service, true)
 	service.Status.PostgresTarget = "replacement"
@@ -170,10 +207,12 @@ func checkRotation(
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var config map[string]map[string]any
 	if json.Unmarshal(data, &config) != nil {
 		t.Fatal("invalid fixture config")
 	}
+
 	target := config[service.Spec.Postgres]
 	target["key"] = strings.Repeat("x", 64)
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -181,25 +220,30 @@ func checkRotation(
 	if err != nil || os.WriteFile(path, encoded, 0o600) != nil {
 		t.Fatal("write fixture config")
 	}
+
 	rotated, err := postgres.Load(path, "preview", cluster)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(rotated.Close)
 	target["systemId"] = "0"
 	encoded, err = json.Marshal(config)
 	if err != nil || os.WriteFile(path, encoded, 0o600) != nil {
 		t.Fatal("write fixture config")
 	}
+
 	invalid, err := postgres.Load(path, "preview", cluster)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(invalid.Close)
 	fingerprint, err := invalid.Target(service)
 	if fingerprint != "" || !postgres.Terminal(err) {
 		t.Fatal("pinned an unverified system identifier")
 	}
+
 	ensure(t, rotated, service, true)
 	checkDenied(t, original, original)
 	checkRow(t, cluster.bindings[rotated.SecretName(service)])
@@ -212,6 +256,7 @@ func checkDraining(t *testing.T, provider *postgres.Provider, second api.Service
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	remove(t, provider, second, false)
 	closeDB(t, pool)
 	remove(t, provider, second, true)
@@ -255,18 +300,30 @@ func (cluster *fixture) Do(method, path, _ string, input, output any) error {
 
 			return nil
 		}
-		record, ok := cluster.records[path]
+
+		record, exists := cluster.records[path]
 		if path == cluster.miss {
 			cluster.miss = ""
-			ok = false
+			exists = false
 		}
-		if !ok {
+
+		if !exists {
 			return &kube.Error{Code: http.StatusNotFound, Message: "missing"}
 		}
+
 		if json.Unmarshal(record, output) != nil {
 			cluster.test.Fatal("decode database")
 		}
 	case http.MethodPost:
+		if strings.HasSuffix(path, "/secrets") && cluster.failNextSecretCreate {
+			cluster.failNextSecretCreate = false
+
+			return &kube.Error{
+				Code:    http.StatusServiceUnavailable,
+				Message: "temporary Secret write failure",
+			}
+		}
+
 		payload, err := json.Marshal(input)
 		var object struct {
 			Metadata struct {
@@ -276,9 +333,11 @@ func (cluster *fixture) Do(method, path, _ string, input, output any) error {
 		if err != nil || json.Unmarshal(payload, &object) != nil {
 			cluster.test.Fatal("invalid resource")
 		}
+
 		if _, exists := cluster.records[path+"/"+object.Metadata.Name]; exists {
 			return &kube.Error{Code: http.StatusConflict, Message: "already exists"}
 		}
+
 		cluster.create(path, input)
 	case http.MethodDelete:
 		name := "kosm_" + strings.TrimPrefix(filepath.Base(path), "kosm-")
@@ -296,6 +355,7 @@ func (cluster *fixture) create(path string, input any) {
 	if err != nil {
 		cluster.test.Fatal(err)
 	}
+
 	var record struct {
 		Metadata map[string]string `json:"metadata"`
 		Spec     struct {
@@ -319,15 +379,18 @@ func (cluster *fixture) create(path string, input any) {
 		if json.Unmarshal(payload, &secret) != nil {
 			cluster.test.Fatal("decode binding")
 		}
+
 		cluster.records[path+"/"+secret.Metadata.Name] = payload
 		cluster.bindings[secret.Metadata.Name] = string(secret.Data[postgres.DSNKey])
 
 		return
 	}
+
 	if json.Unmarshal(payload, &record) != nil || record.Spec.Cluster.Name != "test" ||
 		record.Spec.Owner != record.Spec.Name {
 		cluster.test.Fatal("invalid database request")
 	}
+
 	name := pq.QuoteIdentifier(record.Spec.Name)
 	cluster.sql("CREATE DATABASE " + name + " OWNER " + name)
 	meta := map[string]any{"uid": "database-uid", "generation": 2, "resourceVersion": "23"}
@@ -341,6 +404,7 @@ func (cluster *fixture) create(path string, input any) {
 	if err != nil {
 		cluster.test.Fatal(err)
 	}
+
 	cluster.records[path+"/"+record.Metadata["name"]] = stored
 }
 

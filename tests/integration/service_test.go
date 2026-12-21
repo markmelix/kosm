@@ -26,6 +26,7 @@ func testAPI(t *testing.T) {
 		login.ClientID != "kosm-cli" {
 		t.Fatalf("unexpected login configuration: %s", body)
 	}
+
 	request(t, endpoint, "api.kosm.test", "/v1/session", http.StatusUnauthorized)
 }
 
@@ -45,6 +46,7 @@ func testServiceLifecycle(t *testing.T) {
 	create(t, name, image)
 	waitPhase(t, name, "Ready")
 	host := name + ".apps.kosm.test"
+
 	for field, want := range map[string]string{
 		".spec.image": image,
 		".status.url": "http://" + host,
@@ -54,6 +56,7 @@ func testServiceLifecycle(t *testing.T) {
 			t.Fatalf("expected %s to be %q, got %q", field, want, got)
 		}
 	}
+
 	endpoint := ingress(t)
 	checkApp(t, endpoint, host)
 	uid := kube(t, "get", "kosmservice", name, "-o", "jsonpath={.metadata.uid}")
@@ -62,6 +65,7 @@ func testServiceLifecycle(t *testing.T) {
 	kube(t, "wait", "--for=create", "service/"+resource, "--timeout=45s")
 	checkApp(t, endpoint, host)
 	kube(t, "delete", "kosmservice", name, "--cascade=foreground", "--timeout=2m")
+
 	for _, kind := range []string{"deployment", "ingress", "service"} {
 		kube(t, "wait", "--for=delete", kind+"/"+resource, "--timeout=60s")
 	}
@@ -122,10 +126,12 @@ cat metadata.json`
 	if err := json.Unmarshal([]byte(data), &metadata); err != nil {
 		t.Fatal(err)
 	}
+
 	digest, ok := metadata["containerimage.digest"].(string)
 	if !ok {
 		t.Fatalf("missing digest: %s", data)
 	}
+
 	return repository + "@" + digest
 }
 
@@ -148,10 +154,12 @@ func ingress(t *testing.T) string {
 		cancel()
 		t.Fatal(err)
 	}
+
 	if err := cmd.Start(); err != nil {
 		cancel()
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
 	var port int
 	if _, err := fmt.Fscanf(
@@ -161,6 +169,7 @@ func ingress(t *testing.T) string {
 	); err != nil {
 		t.Fatal(err)
 	}
+
 	return fmt.Sprintf("http://127.0.0.1:%d", port)
 }
 
@@ -178,11 +187,13 @@ func request(t *testing.T, endpoint, host, path string, status int) string {
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
 	client := http.Client{Timeout: 3 * time.Second}
+
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		req.Host = host
 		resp, err := client.Do(req)
 		if err == nil {
@@ -191,8 +202,10 @@ func request(t *testing.T, endpoint, host, path string, status int) string {
 			if resp.StatusCode == status && readErr == nil {
 				return string(body)
 			}
+
 			err = fmt.Errorf("%s: %s (%v)", resp.Status, body, readErr)
 		}
+
 		select {
 		case <-ctx.Done():
 			t.Fatalf("%s%s: expected %d: %v", host, path, status, err)

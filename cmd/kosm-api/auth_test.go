@@ -23,6 +23,7 @@ func TestSandboxAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestSandboxAuthorization(t *testing.T) {
 	handler := s.authorize(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
+
 	for _, test := range []struct {
 		name, audience, group string
 		expiry                time.Duration
@@ -57,6 +59,7 @@ func TestSandboxAuthorization(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			request := httptest.NewRequest(http.MethodGet, "/v1/session", nil)
 			request.Header.Set("Authorization", "Bearer "+token)
 			response := httptest.NewRecorder()

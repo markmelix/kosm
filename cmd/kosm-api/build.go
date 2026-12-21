@@ -23,6 +23,7 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	port, err := strconv.Atoi(r.URL.Query().Get("port"))
 	if err != nil || port < 1 || port > 65535 {
 		http.Error(w, "Invalid service port", http.StatusBadRequest)
+
 		return
 	}
 
@@ -38,11 +39,13 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
 	select {
 	case s.builds <- struct{}{}:
 		defer func() { <-s.builds }()
 	default:
 		http.Error(w, "A build is already running. Retry shortly", http.StatusTooManyRequests)
+
 		return
 	}
 
@@ -50,26 +53,17 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Print(err)
 		http.Error(w, "Build storage is unavailable", http.StatusInternalServerError)
+
 		return
 	}
+
 	defer os.RemoveAll(dir)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Minute))
 	source := filepath.Join(dir, "context")
-	body := http.MaxBytesReader(w, r.Body, buildcontext.Limit)
-	if err := buildcontext.Extract(source, body); err != nil {
-		http.Error(w, "Invalid or oversized build context", http.StatusBadRequest)
-		return
-	}
-	if _, err := io.Copy(io.Discard, body); err != nil {
-		http.Error(w, "Invalid or oversized build context", http.StatusBadRequest)
-		return
-	}
-	if _, err := os.Stat(filepath.Join(source, "Dockerfile")); err != nil {
-		http.Error(w, "The build context requires a Dockerfile", http.StatusBadRequest)
+	if !receiveBuildContext(w, r, source) {
 		return
 	}
 
@@ -82,6 +76,7 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 			"Remote build failed. Ask the platform operator to check the builder",
 			http.StatusBadGateway,
 		)
+
 		return
 	}
 
@@ -89,11 +84,39 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	s.apply(w, r, api.ReleaseRequest{Spec: spec, ResourceVersion: ""})
 }
 
+func receiveBuildContext(response http.ResponseWriter, r *http.Request, source string) bool {
+	_ = http.NewResponseController(response).SetReadDeadline(time.Now().Add(time.Minute))
+	body := http.MaxBytesReader(response, r.Body, buildcontext.Limit)
+	err := buildcontext.Extract(source, body)
+	if err != nil {
+		http.Error(response, "Invalid or oversized build context", http.StatusBadRequest)
+
+		return false
+	}
+
+	_, err = io.Copy(io.Discard, body)
+	if err != nil {
+		http.Error(response, "Invalid or oversized build context", http.StatusBadRequest)
+
+		return false
+	}
+
+	_, err = os.Stat(filepath.Join(source, "Dockerfile"))
+	if err != nil {
+		http.Error(response, "The build context requires a Dockerfile", http.StatusBadRequest)
+
+		return false
+	}
+
+	return true
+}
+
 func (s server) buildImage(ctx context.Context, dir, source, repository string) (string, error) {
 	var id [12]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return "", err
 	}
+
 	metadata := filepath.Join(dir, "metadata.json")
 	command := exec.CommandContext( // #nosec G204 -- buildctl is fixed; options and their values are separate arguments.
 		ctx,
@@ -122,19 +145,27 @@ func (s server) buildImage(ctx context.Context, dir, source, repository string) 
 		"--metadata-file",
 		metadata,
 	)
-	if err := command.Run(); err != nil {
-		return "", fmt.Errorf("BuildKit failed: %w", err)
+	err := command.Run()
+	if err != nil {
+		return "", fmt.Errorf("build failed in BuildKit: %w", err)
 	}
 
-	data, err := os.ReadFile(metadata)
+	return builtImage(repository, metadata)
+}
+
+func builtImage(repository, metadata string) (string, error) {
+	data, err := os.ReadFile(filepath.Clean(metadata))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read build metadata: %w", err)
 	}
+
 	var result struct {
 		Digest string `json:"containerimage.digest"`
 	}
-	if err := json.Unmarshal(data, &result); err != nil {
-		return "", err
+	err = json.Unmarshal(data, &result)
+	if err != nil {
+		return "", fmt.Errorf("decode build metadata: %w", err)
 	}
+
 	return repository + "@" + result.Digest, nil
 }

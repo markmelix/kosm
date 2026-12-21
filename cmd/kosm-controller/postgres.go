@@ -13,7 +13,6 @@ import (
 const (
 	phaseFailed       = "Failed"
 	phaseProgressing  = "Progressing"
-	metadataKey       = "metadata"
 	databaseFinalizer = "platform.kosm.io/postgres"
 )
 
@@ -36,24 +35,32 @@ func (c controller) requiresRegistration(service api.Service) bool {
 
 func (c controller) register(path string, service api.Service) error {
 	if service.Status.PostgresTarget == "" {
-		status := service.Status
-		status.Phase = phaseProgressing
-		status.Message = "Verifying PostgreSQL target"
-		targetID, err := c.postgres.Target(service)
-		if err != nil {
-			status.Message = err.Error()
-			if postgres.Terminal(err) {
-				status.Phase = phaseFailed
-			}
-			status.ObservedGeneration = service.Metadata.Generation
-		}
-		status.PostgresTarget = targetID
-
-		return c.writeStatus(path, service, status)
+		return c.pinTarget(path, service)
 	}
+
 	finalizers := append(slices.Clone(service.Metadata.Finalizers), databaseFinalizer)
 
 	return c.setFinalizers(path, service, finalizers)
+}
+
+func (c controller) pinTarget(path string, service api.Service) error {
+	status := service.Status
+	status.Phase = phaseProgressing
+	status.Message = "Verifying PostgreSQL target"
+
+	targetID, err := c.postgres.Target(service)
+	if err != nil {
+		status.Message = err.Error()
+		if postgres.Terminal(err) {
+			status.Phase = phaseFailed
+		}
+
+		status.ObservedGeneration = service.Metadata.Generation
+	}
+
+	status.PostgresTarget = targetID
+
+	return c.writeStatus(path, service, status)
 }
 
 func (c controller) bind(service api.Service, status *api.Status) (string, string) {
@@ -61,17 +68,21 @@ func (c controller) bind(service api.Service, status *api.Status) (string, strin
 		!c.postgres.Allows(service.Spec.Postgres) {
 		return phaseFailed, "PostgreSQL target is not allowed"
 	}
+
 	status.PostgresReady = false
 	ready, err := c.postgres.Ensure(service)
 	if postgres.Terminal(err) {
 		return phaseFailed, err.Error()
 	}
+
 	if err != nil {
 		return phaseProgressing, err.Error()
 	}
+
 	if !ready {
 		return phaseProgressing, "Waiting for the PostgreSQL database"
 	}
+
 	status.PostgresReady = true
 	status.PostgresBound = true
 
@@ -82,14 +93,17 @@ func (c controller) finalize(path string, service api.Service) error {
 	if !slices.Contains(service.Metadata.Finalizers, databaseFinalizer) {
 		return nil
 	}
+
 	if !api.ValidPostgres(service.Spec.Postgres, service.Spec.Retention) ||
 		!c.postgres.Allows(service.Spec.Postgres) {
 		return c.blocked(path, service, errMissingProvider)
 	}
+
 	done, err := c.postgres.Remove(service)
 	if err != nil {
 		return c.blocked(path, service, err)
 	}
+
 	if !done {
 		status := service.Status
 		status.Phase = phaseProgressing
@@ -98,6 +112,7 @@ func (c controller) finalize(path string, service api.Service) error {
 
 		return c.writeStatus(path, service, status)
 	}
+
 	remaining := slices.DeleteFunc(
 		slices.Clone(service.Metadata.Finalizers),
 		func(item string) bool { return item == databaseFinalizer },
@@ -116,12 +131,8 @@ func (c controller) blocked(path string, service api.Service, reason error) erro
 }
 
 func (c controller) setFinalizers(path string, service api.Service, finalizers []string) error {
-	patch := object{
-		metadataKey: object{
-			"resourceVersion": service.Metadata.ResourceVersion,
-			"finalizers":      finalizers,
-		},
-	}
+	patch := api.NewFinalizersPatch(service.Metadata.ResourceVersion, finalizers)
+
 	err := c.client.Do(
 		http.MethodPatch,
 		path+"/"+service.Metadata.Name,

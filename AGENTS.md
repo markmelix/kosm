@@ -1,11 +1,15 @@
 ## Coding Guidelines
 
-- Do not add comments to code. Preserve existing comments.
+- Preserve existing comments. Describe each Go package in one brief package
+  comment above the `package` declaration in its main source file. Use the main
+  test file for an external test package. Keep other comments out of new code.
 - Prioritize readability. Use simple, direct constructs and avoid unnecessary complexity.
 - Arrange functions so the file reads from top to bottom. Put the entry point first, then the helpers in the order the reader encounters them.
 - Make each call clear on its own. Use names that show what an operation does and named variants when a boolean would hide the choice.
 - Avoid high cyclomatic complexity and nested loops. Move complex logic into related functions and modules.
-- Keep functions short. Extract a helper when its name explains a whole step. Keep related lines together when that makes the code easier to follow.
+- Keep entry points focused on orchestration. Extract each named step into a
+  helper, including short steps that make a workflow easier to follow. Keep
+  helpers near the first caller and order them by when the caller uses them.
 - Leave a blank line between all distinct code elements, including declarations, definitions, and logical blocks.
 - Write code and user-facing text in the application in English.
 
@@ -25,11 +29,25 @@
 - Give timeouts and polling intervals named constants. Write CLI output with
   `fmt.Fprint`, `fmt.Fprintf`, or `fmt.Fprintln` to an explicit stream. Handle
   write errors or explicitly discard them for best-effort output.
+- Use `json:",omitzero"` for optional value-typed structs. For HTTP payloads and
+  Kubernetes patches, verify the serialized forms of absent fields, explicit
+  zero values, and nulls when changing struct types or JSON tags.
+- Keep Kubernetes writes typed at the API boundary. Test the JSON shape for
+  server-side apply and merge patch when changing what they send.
+- Apply Go layout and error conventions to production code and tests.
 
 ### Markdown
 
 - In Markdown files, start top-level headings at `##`. Use `###` for
   subsections and add one `#` for each deeper level, up to `######`.
+
+- Edit a README only when the user explicitly asks for a specific addition,
+  correction, or removal in that README. Without that instruction, leave README
+  files untouched during code changes, refactors, formatting, and edits to
+  other files.
+- Edit historical specifications in `specs/` only when the user explicitly
+  asks to change them. You may update the new specification that governs the
+  current task as part of that work.
 
 ### Ignore files
 

@@ -1,0 +1,70 @@
+// Package api_test checks the serialized HTTP and Kubernetes contracts.
+package api_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/markmelix/kosm/internal/api"
+)
+
+func TestDesiredServiceJSON(t *testing.T) {
+	t.Parallel()
+
+	var release api.ReleaseRequest
+	release.Image = "registry/demo"
+	release.Port = 8080
+	release.ResourceVersion = "17"
+
+	requireJSON(t, api.NewDesiredService("demo", release), `{
+		"apiVersion":"platform.kosm.io/v1alpha1",
+		"kind":"KosmService",
+		"metadata":{"name":"demo","resourceVersion":"17"},
+		"spec":{"postgresPaused":false,"image":"registry/demo","port":8080}
+	}`)
+}
+
+func TestStatusAndFinalizerPatchJSON(t *testing.T) {
+	t.Parallel()
+
+	var status api.Status
+	status.ObservedGeneration = 3
+
+	requireJSON(t, api.NewStatusPatch("17", status), `{
+		"metadata":{"resourceVersion":"17"},
+		"status":{"postgresReady":false,"observedGeneration":3,"phase":"",
+			"message":"","url":"","current":null,"previous":null}
+	}`)
+	requireJSON(t, api.NewFinalizersPatch("17", []string{}), `{
+		"metadata":{"resourceVersion":"17","finalizers":[]}
+	}`)
+}
+
+func TestServiceOmitsZeroStatus(t *testing.T) {
+	t.Parallel()
+
+	var service api.Service
+	requireJSON(t, service, `{
+		"apiVersion":"","kind":"","metadata":{"name":""},
+		"spec":{"postgresPaused":false,"image":"","port":0}
+	}`)
+}
+
+func requireJSON(t *testing.T, value any, want string) {
+	t.Helper()
+
+	actual, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gotJSON, wantJSON map[string]any
+	if json.Unmarshal(actual, &gotJSON) != nil || json.Unmarshal([]byte(want), &wantJSON) != nil {
+		t.Fatal("invalid JSON")
+	}
+
+	if !reflect.DeepEqual(gotJSON, wantJSON) {
+		t.Fatalf("got %s, want %s", actual, want)
+	}
+}

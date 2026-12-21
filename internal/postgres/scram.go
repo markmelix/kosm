@@ -18,6 +18,7 @@ func verifier(password string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("derive SCRAM verifier: %w", err)
 	}
+
 	key := func(label string) []byte {
 		mac := hmac.New(sha256.New, salted)
 		mac.Write([]byte(label))
