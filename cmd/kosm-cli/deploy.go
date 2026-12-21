@@ -176,5 +176,10 @@ func checkEndpoint(ctx context.Context, address string) error {
 	if response.StatusCode >= 200 && response.StatusCode < 400 {
 		return nil
 	}
-	return fmt.Errorf("%w: GET %s returned HTTP %d", errEndpointStatus, address, response.StatusCode)
+	return fmt.Errorf(
+		"%w: GET %s returned HTTP %d",
+		errEndpointStatus,
+		address,
+		response.StatusCode,
+	)
 }
