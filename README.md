@@ -1,6 +1,6 @@
 ## Kosm
 
-Deploy a Dockerfile-based service to the Socrat cluster and get an HTTPS URL.
+Kosm is a PaaS for effortless service deployment on [the Socrat cluster](https://github.com/alchemmist/homelab).
 
 ### Install
 
@@ -64,3 +64,29 @@ cluster = "preview-db"
 Read `KOSM_POSTGRES_DSN` in your app. It includes TLS verification and the path
 to the mounted CA. By default, destroying the service preserves the database.
 Set `retention = "delete"` when first requesting a disposable database.
+
+### Contributing
+
+- Use a short branch name such as `add-logs` and open a PR. Explain the
+  change and link the relevant issue.
+- Start issue and PR titles with a capital letter. Start description headings
+  at `###` and omit a lone heading.
+- Start commit subjects with an imperative verb such as `add` or `fix`.
+  Use lowercase, skip prefixes, describe one change, and stay within
+  50 characters including any issue or PR suffix.
+- Squash and merge with an empty body and a PR suffix, as in
+  `add deployment logs (#42)`. Delete the source branch from `origin`.
+- Run `just test`, `just lint`, and `just fmt-check` before opening a PR.
+
+### Versioning
+
+| Component                         | Version                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| CLI                               | Public releases use [SemVer](https://semver.org/) tags such as `v0.1.0`.                                              |
+| API implementation and controller | Builds from `main` are identified by their source commit and image digests.                                           |
+| HTTP API                          | The URL prefix, currently `/v1`, identifies the CLI–server protocol. Breaking changes require a new protocol version. |
+| App manifest                      | The `version` field, currently `1`, identifies the format of `kosm.toml`.                                             |
+
+### License
+
+Kosm is licensed under [Apache License 2.0](LICENSE).
