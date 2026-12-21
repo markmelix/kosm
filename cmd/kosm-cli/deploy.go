@@ -18,8 +18,8 @@ const (
 )
 
 var (
-	errNoRollback     = errors.New("No successful release to roll back to")
-	errReleaseChanged = errors.New("Service changed while waiting for this release")
+	errNoRollback     = errors.New("no successful release to roll back to")
+	errReleaseChanged = errors.New("service changed while waiting for this release")
 	errRolloutFailed  = errors.New("Failed")
 	errEndpointStatus = errors.New("unexpected endpoint status")
 )
@@ -130,7 +130,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 		if state == "Ready" {
 			err := checkEndpoint(waitCtx, service.Status.URL)
 			if err == nil {
-				fmt.Fprintln(os.Stdout, service.Status.URL)
+				_, _ = fmt.Fprintln(os.Stdout, service.Status.URL)
 
 				return nil
 			}
@@ -138,7 +138,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 		}
 
 		if message != previous {
-			fmt.Fprintln(os.Stdout, message)
+			_, _ = fmt.Fprintln(os.Stdout, message)
 			previous = message
 		}
 
@@ -176,6 +176,7 @@ func checkEndpoint(ctx context.Context, address string) error {
 	if response.StatusCode >= 200 && response.StatusCode < 400 {
 		return nil
 	}
+
 	return fmt.Errorf(
 		"%w: GET %s returned HTTP %d",
 		errEndpointStatus,

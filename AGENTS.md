@@ -13,8 +13,9 @@
 
 - Run `just lint` and `just fmt-go-check` before pushing Go changes. Moved
   or edited lines can expose lint violations already present in the code.
-- Define fixed errors at package scope. Wrap errors with `fmt.Errorf` and
-  `%w` when adding details or returning an error from another package.
+- Define fixed errors at package scope and start error messages with a lowercase
+  letter. Wrap errors with `fmt.Errorf` and `%w` when adding details or returning
+  an error from another package.
 - Separate a final return from the preceding statements with a blank line.
 - Assign an error before checking it. Check cleanup errors or explicitly
   discard them when they have no effect on the result, as with closing the
@@ -22,7 +23,8 @@
 - Populate all fields in struct literals, including intentional zero values,
   or start from a zero-value struct and assign the fields you need.
 - Give timeouts and polling intervals named constants. Write CLI output with
-  `fmt.Fprint`, `fmt.Fprintf`, or `fmt.Fprintln` to an explicit stream.
+  `fmt.Fprint`, `fmt.Fprintf`, or `fmt.Fprintln` to an explicit stream. Handle
+  write errors or explicitly discard them for best-effort output.
 
 ### Markdown
 

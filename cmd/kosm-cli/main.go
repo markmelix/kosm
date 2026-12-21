@@ -133,8 +133,11 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 		defer func() { _ = body.Close() }()
 
 		_, err = io.Copy(os.Stdout, body)
+		if err != nil {
+			return fmt.Errorf("stream service logs: %w", err)
+		}
 
-		return err
+		return nil
 	case "open":
 		if service.Status.URL == "" {
 			return errors.New("Service URL is pending")
