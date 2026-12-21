@@ -44,16 +44,14 @@ func testServiceLifecycle(t *testing.T) {
 	image := build(t, name)
 	create(t, name, image)
 	waitPhase(t, name, "Ready")
-	t.Chdir(t.TempDir())
-	manifest := fmt.Sprintf("version = 1\n[service]\nname = %q\nport = 8080\n", name)
-	if err := os.WriteFile("kosm.toml", []byte(manifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	host := name + ".apps.kosm.test"
-	status := run(t, "kosm", "status")
-	for _, want := range []string{name + ": Ready", image, "http://" + host} {
-		if !strings.Contains(status, want) {
-			t.Fatalf("expected %q in %s", want, status)
+	for field, want := range map[string]string{
+		".spec.image": image,
+		".status.url": "http://" + host,
+	} {
+		got := kube(t, "get", "kosmservice", name, "-o", "jsonpath={"+field+"}")
+		if got != want {
+			t.Fatalf("expected %s to be %q, got %q", field, want, got)
 		}
 	}
 	endpoint := ingress(t)
@@ -63,7 +61,7 @@ func testServiceLifecycle(t *testing.T) {
 	kube(t, "delete", "service", resource)
 	kube(t, "wait", "--for=create", "service/"+resource, "--timeout=45s")
 	checkApp(t, endpoint, host)
-	run(t, "kosm", "destroy")
+	kube(t, "delete", "kosmservice", name, "--cascade=foreground", "--timeout=2m")
 	for _, kind := range []string{"deployment", "ingress", "service"} {
 		kube(t, "wait", "--for=delete", kind+"/"+resource, "--timeout=60s")
 	}

@@ -33,9 +33,6 @@ func TestIntegration(t *testing.T) {
 		provision(t, cluster)
 	}
 
-	t.Setenv("KOSM_LEGACY", "1")
-	t.Setenv("KOSM_NAMESPACE", "kosm-test")
-
 	t.Run("API", testAPI)
 	t.Run("RejectWrongRepository", testWrongRepository)
 	t.Run("ServiceLifecycle", testServiceLifecycle)

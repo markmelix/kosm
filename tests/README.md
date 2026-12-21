@@ -14,9 +14,9 @@ settings and adds Dex and BuildKit. Certificates are temporary. HTTP tests use
 Traefik via a loopback port forward, without DNS or hosts file changes.
 
 The suite verifies OIDC discovery by the API, anonymous session rejection,
-image policy, a BuildKit push, rollout, CLI status, HTTP routing, recovery of a
-deleted Service and garbage collection after CLI destroy. It does not yet test
-interactive login or an authenticated API build. Dex has no preconfigured users.
+image policy, a BuildKit push, rollout, service status, HTTP routing, recovery of
+a deleted Service and garbage collection after foreground deletion. The separate
+end-to-end suite covers interactive login and authenticated API builds.
 
 ### Run against an existing fixture
 
@@ -24,7 +24,7 @@ Only use an isolated disposable cluster. This mode skips installation and
 cluster removal. It creates workloads, builds images and deletes test resources.
 Provide the same fixture contracts as the managed environment, including the
 `kosm-test` namespace, builder pod, registry address, ingress service and test
-domains. Put the compiled `kosm` CLI on PATH. From this directory run:
+domains. From this directory run:
 
 ```sh
 KOSM_TEST_KUBECONFIG=/absolute/path/to/config go test -count=1 -v ./integration
