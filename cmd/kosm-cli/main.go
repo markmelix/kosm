@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,14 +17,9 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
-const defaultRegistry = "harbor.socrat.alchemmist.xyz/kosm"
-
 type cli struct {
-	namespace string
-	registry  string
-	platform  string
-	manifest  manifest
-	remote    *remoteClient
+	manifest manifest
+	remote   remoteClient
 }
 
 func main() {
@@ -75,27 +69,21 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 
-	app := cli{
-		namespace: env("KOSM_NAMESPACE", "kosm-test"),
-		registry:  strings.TrimSuffix(env("KOSM_IMAGE_PREFIX", defaultRegistry), "/"),
-		platform:  env("KOSM_BUILD_PLATFORM", "linux/amd64"),
-		manifest:  config,
-	}
-	if args[0] != "validate" && os.Getenv("KOSM_LEGACY") != "1" {
-		token, err := loadSession(endpoint)
-		if err != nil {
-			return err
-		}
-		app.remote = &remoteClient{endpoint: endpoint, token: token}
-	}
-
-	switch args[0] {
-	case "validate":
+	if args[0] == "validate" {
 		if err := checkDockerfile(); err != nil {
 			return err
 		}
 		fmt.Printf("%s: valid\n", config.Service.Name)
 		return nil
+	}
+
+	token, err := loadSession(endpoint)
+	if err != nil {
+		return err
+	}
+	app := cli{manifest: config, remote: remoteClient{endpoint: endpoint, token: token}}
+
+	switch args[0] {
 	case "deploy":
 		return app.deploy(ctx, image, timeout)
 	case "rollback":
@@ -120,28 +108,11 @@ func (c cli) withService(ctx context.Context, action func(api.Service) error) er
 }
 
 func (c cli) get(ctx context.Context) (api.Service, error) {
-	if c.remote != nil {
-		var service api.Service
-		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		err := c.remote.json(requestCtx, http.MethodGet, c.remotePath(), nil, &service)
-		return service, err
-	}
-
-	out, err := c.kubectl(
-		ctx,
-		"get",
-		api.Resource+".platform.kosm.io",
-		c.manifest.Service.Name,
-		"-o",
-		"json",
-	)
-	if err != nil {
-		return api.Service{}, err
-	}
-
 	var service api.Service
-	err = json.Unmarshal(out, &service)
+	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	err := c.remote.json(requestCtx, http.MethodGet, c.remotePath(), nil, &service)
 	return service, err
 }
 
@@ -153,29 +124,14 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 			fmt.Printf("%s\n%s\n", service.Status.Message, service.Status.URL)
 		}
 	case "logs":
-		if c.remote != nil {
-			body, err := c.remote.request(ctx, http.MethodGet, c.remotePath()+"/logs", "", nil)
-			if err != nil {
-				return err
-			}
-			defer body.Close()
-			_, err = io.Copy(os.Stdout, body)
+		body, err := c.remote.request(ctx, http.MethodGet, c.remotePath()+"/logs", "", nil)
+		if err != nil {
 			return err
 		}
+		defer body.Close()
 
-		return stream(
-			ctx,
-			"kubectl",
-			"-n",
-			c.namespace,
-			"logs",
-			"-l",
-			api.OwnerLabel+"="+service.Metadata.UID,
-			"--all-containers=true",
-			"--prefix=true",
-			"--tail=100",
-			"-f",
-		)
+		_, err = io.Copy(os.Stdout, body)
+		return err
 	case "open":
 		if service.Status.URL == "" {
 			return errors.New("Service URL is pending")
@@ -186,21 +142,7 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 		}
 		return stream(ctx, program, service.Status.URL)
 	case "destroy":
-		if c.remote != nil {
-			return c.remoteDestroy(ctx)
-		}
-
-		return stream(
-			ctx,
-			"kubectl",
-			"-n",
-			c.namespace,
-			"delete",
-			api.Resource+".platform.kosm.io",
-			service.Metadata.Name,
-			"--cascade=foreground",
-			"--timeout=2m",
-		)
+		return c.remoteDestroy(ctx)
 	}
 	return nil
 }
@@ -211,12 +153,6 @@ func phase(service api.Service) string {
 		return "Pending"
 	}
 	return service.Status.Phase
-}
-
-func (c cli) kubectl(ctx context.Context, args ...string) ([]byte, error) {
-	command := exec.CommandContext(ctx, "kubectl", append([]string{"-n", c.namespace}, args...)...)
-	command.Stderr = os.Stderr
-	return command.Output()
 }
 
 func stream(ctx context.Context, program string, args ...string) error {

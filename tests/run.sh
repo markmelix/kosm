@@ -27,9 +27,6 @@ cleanup() {
 trap cleanup EXIT
 
 GOBIN="$work" go install sigs.k8s.io/kind@v0.30.0
-if [[ $KOSM_TEST_SUITE == integration ]]; then
-  go build -o "$work/kosm" ./cmd/kosm-cli
-fi
 kind create cluster --name "$cluster" --wait 120s
 for component in controller api; do
   file=Dockerfile

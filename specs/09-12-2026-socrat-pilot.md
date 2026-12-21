@@ -88,8 +88,8 @@ references and a service UID label.
 The controller uses the Kubernetes REST API directly with namespace-scoped
 permissions. The API is a separate process and uses its own ServiceAccount in
 `kosm-test`. The prototype does not require the developer to hold Kubernetes
-credentials. The controller-only path remains available through
-`KOSM_LEGACY=1` for installations where the HTTPS API has not been enabled.
+credentials. The CLI requires the HTTPS API for deployment and service
+operations.
 
 ---
 

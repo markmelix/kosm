@@ -1,167 +1,46 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
 	"time"
 
 	"github.com/markmelix/kosm/internal/api"
 )
 
 func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
-	if image == "" && c.remote != nil {
+	var service api.Service
+	var err error
+	if image == "" {
 		buildCtx, cancel := context.WithTimeout(ctx, 11*time.Minute)
 		defer cancel()
-		service, err := c.remoteBuild(buildCtx)
-		if err != nil {
-			return err
-		}
-		return c.wait(ctx, service, timeout)
-	}
-	if image == "" {
-		var err error
-		image, err = c.build(ctx)
-		if err != nil {
-			return err
-		}
-	}
 
-	name := c.manifest.Service.Name
-	if c.remote == nil && !api.ValidImage(image, c.registry, name) {
-		return fmt.Errorf("Use an image in %s/%s pinned by SHA-256 digest", c.registry, name)
+		service, err = c.remoteBuild(buildCtx)
+	} else {
+		release := api.ReleaseRequest{Spec: api.Spec{
+			Postgres:  c.manifest.Postgres.Cluster,
+			Retention: c.manifest.Postgres.Retention,
+			Image:     image,
+			Port:      c.manifest.Service.Port,
+		}}
+		service, err = c.applyRelease(ctx, release)
 	}
-
-	metadata := api.Metadata{Name: name}
-	spec := api.Spec{
-		PostgresPaused: false,
-		Postgres:       c.manifest.Postgres.Cluster,
-		Retention:      c.manifest.Postgres.Retention,
-		Image:          image,
-		Port:           c.manifest.Service.Port,
-	}
-	return c.applyAndWait(ctx, metadata, spec, timeout)
-}
-
-func (c cli) applyAndWait(
-	ctx context.Context,
-	metadata api.Metadata,
-	spec api.Spec,
-	timeout time.Duration,
-) error {
-	if c.remote != nil {
-		var service api.Service
-		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		release := api.ReleaseRequest{Spec: spec, ResourceVersion: metadata.ResourceVersion}
-		err := c.remote.json(
-			requestCtx,
-			http.MethodPut,
-			c.remotePath(),
-			release,
-			&service,
-		)
-		if err != nil {
-			return err
-		}
-		return c.wait(ctx, service, timeout)
-	}
-
-	data, err := json.Marshal(map[string]any{
-		"apiVersion": api.Version,
-		"kind":       api.Kind,
-		"metadata":   metadata,
-		"spec":       spec,
-	})
 	if err != nil {
-		return err
-	}
-
-	command := exec.CommandContext( // #nosec G204 -- kubectl is fixed; the namespace is a separate option value.
-		ctx,
-		"kubectl",
-		"-n",
-		c.namespace,
-		"apply",
-		"--server-side",
-		"--field-manager=kosm-cli",
-		"-f",
-		"-",
-		"-o",
-		"json",
-	)
-	command.Stdin = bytes.NewReader(data)
-	command.Stderr = os.Stderr
-	out, err := command.Output()
-	if err != nil {
-		return err
-	}
-
-	var service api.Service
-	if err := json.Unmarshal(out, &service); err != nil {
 		return err
 	}
 
 	return c.wait(ctx, service, timeout)
 }
 
-func (c cli) build(ctx context.Context) (string, error) {
-	if err := checkDockerfile(); err != nil {
-		return "", err
-	}
+func (c cli) applyRelease(ctx context.Context, release api.ReleaseRequest) (api.Service, error) {
+	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 
-	dir, err := os.MkdirTemp("", "kosm-build-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(dir)
-
-	var random [12]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return "", err
-	}
-	repository := c.registry + "/" + c.manifest.Service.Name
-	tag := repository + ":kosm-" + hex.EncodeToString(random[:])
-	metadata := dir + "/metadata.json"
-
-	fmt.Printf("Building and pushing %s\n", tag)
-	err = stream(
-		ctx,
-		"docker",
-		"buildx",
-		"build",
-		"--platform",
-		c.platform,
-		"--push",
-		"-t",
-		tag,
-		"--metadata-file",
-		metadata,
-		".",
-	)
-	if err != nil {
-		return "", err
-	}
-
-	data, err := os.ReadFile(metadata)
-	if err != nil {
-		return "", err
-	}
-	var result struct {
-		Digest string `json:"containerimage.digest"`
-	}
-	if err := json.Unmarshal(data, &result); err != nil {
-		return "", err
-	}
-
-	return repository + "@" + result.Digest, nil
+	var service api.Service
+	err := c.remote.json(requestCtx, http.MethodPut, c.remotePath(), release, &service)
+	return service, err
 }
 
 func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Duration) error {
@@ -173,13 +52,16 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 		return errors.New("No successful release to roll back to")
 	}
 
-	metadata := api.Metadata{
-		Finalizers: nil, UID: "", Generation: 0, DeletionTimestamp: nil,
-		Name:            service.Metadata.Name,
+	release := api.ReleaseRequest{
+		Spec:            rollbackSpec(*target, service.Spec),
 		ResourceVersion: service.Metadata.ResourceVersion,
 	}
+	applied, err := c.applyRelease(ctx, release)
+	if err != nil {
+		return err
+	}
 
-	return c.applyAndWait(ctx, metadata, rollbackSpec(*target, service.Spec), timeout)
+	return c.wait(ctx, applied, timeout)
 }
 
 func rollbackSpec(target, current api.Spec) api.Spec {
