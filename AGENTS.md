@@ -1,7 +1,8 @@
 ## Coding Guidelines
 
-- Preserve existing comments. Add one brief package comment per Go package
-  describing its responsibility. Keep other comments out of new code.
+- Preserve existing comments. Describe each Go package in one brief package
+  comment above the `package` declaration in its main source file. Use the main
+  test file for an external test package. Keep other comments out of new code.
 - Prioritize readability. Use simple, direct constructs and avoid unnecessary complexity.
 - Arrange functions so the file reads from top to bottom. Put the entry point first, then the helpers in the order the reader encounters them.
 - Make each call clear on its own. Use names that show what an operation does and named variants when a boolean would hide the choice.
