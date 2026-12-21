@@ -5,26 +5,44 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/markmelix/kosm/internal/api"
+)
+
+const (
+	remoteBuildTimeout  = 11 * time.Minute
+	rolloutPollInterval = 2 * time.Second
+	endpointTimeout     = 5 * time.Second
+)
+
+var (
+	errNoRollback     = errors.New("No successful release to roll back to")
+	errReleaseChanged = errors.New("Service changed while waiting for this release")
+	errRolloutFailed  = errors.New("Failed")
+	errEndpointStatus = errors.New("unexpected endpoint status")
 )
 
 func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
 	var service api.Service
 	var err error
 	if image == "" {
-		buildCtx, cancel := context.WithTimeout(ctx, 11*time.Minute)
+		buildCtx, cancel := context.WithTimeout(ctx, remoteBuildTimeout)
 		defer cancel()
 
 		service, err = c.remoteBuild(buildCtx)
 	} else {
-		release := api.ReleaseRequest{Spec: api.Spec{
-			Postgres:  c.manifest.Postgres.Cluster,
-			Retention: c.manifest.Postgres.Retention,
-			Image:     image,
-			Port:      c.manifest.Service.Port,
-		}}
+		release := api.ReleaseRequest{
+			ResourceVersion: "",
+			Spec: api.Spec{
+				PostgresPaused: false,
+				Postgres:       c.manifest.Postgres.Cluster,
+				Retention:      c.manifest.Postgres.Retention,
+				Image:          image,
+				Port:           c.manifest.Service.Port,
+			},
+		}
 		service, err = c.applyRelease(ctx, release)
 	}
 	if err != nil {
@@ -35,11 +53,12 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 }
 
 func (c cli) applyRelease(ctx context.Context, release api.ReleaseRequest) (api.Service, error) {
-	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	requestCtx, cancel := context.WithTimeout(ctx, serviceRequestTimeout)
 	defer cancel()
 
 	var service api.Service
 	err := c.remote.json(requestCtx, http.MethodPut, c.remotePath(), release, &service)
+
 	return service, err
 }
 
@@ -49,7 +68,7 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 		target = service.Status.Previous
 	}
 	if target == nil {
-		return errors.New("No successful release to roll back to")
+		return errNoRollback
 	}
 
 	release := api.ReleaseRequest{
@@ -78,7 +97,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(rolloutPollInterval)
 	defer ticker.Stop()
 
 	previous := ""
@@ -97,7 +116,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 		}
 		if service.Metadata.Generation != target.Metadata.Generation ||
 			service.Metadata.UID != target.Metadata.UID {
-			return errors.New("Service changed while waiting for this release")
+			return errReleaseChanged
 		}
 
 		state := phase(service)
@@ -106,19 +125,20 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 			message += ": " + service.Status.Message
 		}
 		if state == "Failed" {
-			return errors.New(message)
+			return fmt.Errorf("%w: %s", errRolloutFailed, service.Status.Message)
 		}
 		if state == "Ready" {
-			if err := checkEndpoint(waitCtx, service.Status.URL); err == nil {
-				fmt.Println(service.Status.URL)
+			err := checkEndpoint(waitCtx, service.Status.URL)
+			if err == nil {
+				fmt.Fprintln(os.Stdout, service.Status.URL)
+
 				return nil
-			} else {
-				message = "Waiting for endpoint: " + err.Error()
 			}
+			message = "Waiting for endpoint: " + err.Error()
 		}
 
 		if message != previous {
-			fmt.Println(message)
+			fmt.Fprintln(os.Stdout, message)
 			previous = message
 		}
 
@@ -138,21 +158,23 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 func checkEndpoint(ctx context.Context, address string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("create endpoint request: %w", err)
 	}
 
 	client := http.Client{
-		Timeout:       5 * time.Second,
+		Transport:     nil,
+		Jar:           nil,
+		Timeout:       endpointTimeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return err
+		return fmt.Errorf("check endpoint: %w", err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 
 	if response.StatusCode >= 200 && response.StatusCode < 400 {
 		return nil
 	}
-	return fmt.Errorf("GET %s returned HTTP %d", address, response.StatusCode)
+	return fmt.Errorf("%w: GET %s returned HTTP %d", errEndpointStatus, address, response.StatusCode)
 }

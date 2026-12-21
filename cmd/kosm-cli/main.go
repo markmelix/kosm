@@ -17,6 +17,8 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
+const serviceRequestTimeout = 15 * time.Second
+
 type cli struct {
 	manifest manifest
 	remote   remoteClient
@@ -109,7 +111,7 @@ func (c cli) withService(ctx context.Context, action func(api.Service) error) er
 
 func (c cli) get(ctx context.Context) (api.Service, error) {
 	var service api.Service
-	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	requestCtx, cancel := context.WithTimeout(ctx, serviceRequestTimeout)
 	defer cancel()
 
 	err := c.remote.json(requestCtx, http.MethodGet, c.remotePath(), nil, &service)
@@ -128,9 +130,10 @@ func (c cli) serviceCommand(ctx context.Context, command string, service api.Ser
 		if err != nil {
 			return err
 		}
-		defer body.Close()
+		defer func() { _ = body.Close() }()
 
 		_, err = io.Copy(os.Stdout, body)
+
 		return err
 	case "open":
 		if service.Status.URL == "" {
