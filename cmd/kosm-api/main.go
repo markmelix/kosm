@@ -74,6 +74,7 @@ func (s server) routes() *http.ServeMux {
 	routes.HandleFunc("GET /v1/session", s.authorize(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	routes.HandleFunc("GET "+api.ServicesPath, s.authorize(s.list))
 	routes.HandleFunc("GET /v1/services/{name}", s.authorize(s.get))
 	routes.HandleFunc("PUT /v1/services/{name}", s.authorize(s.put))
 	routes.HandleFunc("POST /v1/services/{name}/build", s.authorize(s.build))

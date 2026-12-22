@@ -22,7 +22,7 @@ const (
 	serviceRequestTimeout = 15 * time.Second
 	deployCommand         = "deploy"
 	openCommand           = "open"
-	usage                 = "usage: kosm <login|validate|build|deploy|status|logs|open|rollback|destroy>"
+	usage                 = "usage: kosm <login|validate|build|deploy|status|logs|dash|open|rollback|destroy>"
 )
 
 var (
@@ -73,6 +73,11 @@ func run(ctx context.Context, args []string) error {
 		return login(ctx, endpoint)
 	}
 
+	remote := remoteClient{endpoint: endpoint, token: "", useSession: true}
+	if command == "dash" {
+		return runDashboard(ctx, remote)
+	}
+
 	config, err := readManifest()
 	if err != nil {
 		return err
@@ -84,7 +89,7 @@ func run(ctx context.Context, args []string) error {
 
 	app := cli{
 		manifest: config,
-		remote:   remoteClient{endpoint: endpoint, token: "", useSession: true},
+		remote:   remote,
 	}
 
 	return app.execute(ctx, command, options)
@@ -194,7 +199,7 @@ func printStatus(service api.Service) {
 		os.Stdout,
 		"%s: %s\nImage: %s\n",
 		service.Metadata.Name,
-		phase(service),
+		service.Phase(),
 		service.Spec.Image,
 	)
 	if service.Metadata.Generation == service.Status.ObservedGeneration {
@@ -249,15 +254,6 @@ func runBrowser(command *exec.Cmd) error {
 	}
 
 	return nil
-}
-
-func phase(service api.Service) string {
-	if service.Metadata.Generation != service.Status.ObservedGeneration ||
-		service.Status.Phase == "" {
-		return "Pending"
-	}
-
-	return service.Status.Phase
 }
 
 func env(key, fallback string) string {

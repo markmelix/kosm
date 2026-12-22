@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,8 +15,45 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
+func (s server) list(response http.ResponseWriter, r *http.Request) {
+	const listTimeout = 15 * time.Second
+
+	ctx, cancel := context.WithTimeout(r.Context(), listTimeout)
+	defer cancel()
+
+	var resources struct {
+		Items []api.Service `json:"items"`
+	}
+
+	err := s.client.DoContext(ctx, http.MethodGet, s.servicesPath(), "", nil, &resources)
+	if err != nil {
+		kubeError(response, err)
+
+		return
+	}
+
+	services := make([]api.ServiceSummary, 0, len(resources.Items))
+	for _, service := range resources.Items {
+		services = append(services, api.ServiceSummary{
+			Name:  service.Metadata.Name,
+			Phase: service.Phase(),
+			URL:   service.Status.URL,
+		})
+	}
+
+	slices.SortFunc(services, func(a, b api.ServiceSummary) int {
+		return cmp.Compare(a.Name, b.Name)
+	})
+
+	writeJSON(response, services)
+}
+
+func (s server) servicesPath() string {
+	return "/apis/" + api.Version + "/namespaces/" + s.namespace + "/" + api.Resource
+}
+
 func (s server) servicePath(name string) string {
-	return "/apis/" + api.Version + "/namespaces/" + s.namespace + "/" + api.Resource + "/" + name
+	return s.servicesPath() + "/" + name
 }
 
 func (s server) lookup(ctx context.Context, name string) (api.Service, error) {

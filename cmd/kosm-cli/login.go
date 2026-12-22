@@ -128,10 +128,12 @@ func loginConfig(provider *oidc.Provider, clientID string) (oauth2.Config, error
 	return config, nil
 }
 
+const httpsScheme = "https"
+
 func httpsURL(raw string) bool {
 	address, err := url.Parse(raw)
 
-	return err == nil && address.Scheme == "https" && address.Hostname() != "" &&
+	return err == nil && address.Scheme == httpsScheme && address.Hostname() != "" &&
 		address.User == nil && address.Fragment == ""
 }
 
