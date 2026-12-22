@@ -31,6 +31,9 @@ spec:
                 - rule: "!has(oldSelf.postgres) || (has(self.postgres) && self.postgres == oldSelf.postgres && self.retention == oldSelf.retention)"
                   message: An existing database binding and retention policy cannot change
               properties:
+                domain:
+                  type: string
+                  maxLength: 248
                 postgresPaused:
                   type: boolean
                 postgres:
@@ -71,6 +74,9 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    domain:
+                      type: string
+                      maxLength: 248
                     postgresPaused:
                       type: boolean
                     postgres:
@@ -85,6 +91,9 @@ spec:
                   type: object
                   nullable: true
                   properties:
+                    domain:
+                      type: string
+                      maxLength: 248
                     postgresPaused:
                       type: boolean
                     postgres:

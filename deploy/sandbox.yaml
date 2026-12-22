@@ -110,7 +110,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.namespace
             - name: KOSM_DOMAIN
-              value: apps.socrat.alchemmist.xyz
+              value: kosm.socrat.alchemmist.xyz
             - name: KOSM_INGRESS_CLASS
               value: traefik
             - name: KOSM_ISSUER

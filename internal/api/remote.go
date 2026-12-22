@@ -1,7 +1,7 @@
 package api
 
 const (
-	DefaultEndpoint = "https://kosm.apps.socrat.alchemmist.xyz"
+	DefaultEndpoint = "https://api.kosm.socrat.alchemmist.xyz"
 )
 
 type LoginConfig struct {

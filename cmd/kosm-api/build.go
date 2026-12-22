@@ -38,6 +38,7 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	}
 
 	spec := api.Spec{
+		Domain:         "",
 		PostgresPaused: false,
 		Image:          "",
 		Port:           port,

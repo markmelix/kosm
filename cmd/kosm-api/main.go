@@ -24,6 +24,7 @@ var errConfiguration = errors.New(
 
 type server struct {
 	clusters  []string
+	domainNS  []string
 	client    *kube.Client
 	provider  *oidc.Provider
 	verifier  *oidc.IDTokenVerifier
@@ -50,6 +51,7 @@ func serverFromEnv() server {
 		client:   nil,
 		provider: nil,
 		verifier: nil,
+		domainNS: strings.Fields(os.Getenv("KOSM_DOMAIN_NAMESERVERS")),
 		clusters: strings.Split(os.Getenv("KOSM_POSTGRES_CLUSTERS"), ","),
 		login: api.LoginConfig{
 			Issuer:   os.Getenv("KOSM_OIDC_ISSUER"),
@@ -74,6 +76,8 @@ func (s server) routes() *http.ServeMux {
 	routes.HandleFunc("GET /v1/session", s.authorize(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	routes.HandleFunc("GET /v1/public-domains", s.publicDomains)
+	routes.HandleFunc("PUT /v1/services/{name}/domain", s.authorize(s.prepareDomain))
 	routes.HandleFunc("GET "+api.ServicesPath, s.authorize(s.list))
 	routes.HandleFunc("GET /v1/services/{name}", s.authorize(s.get))
 	routes.HandleFunc("PUT /v1/services/{name}", s.authorize(s.put))
@@ -155,7 +159,12 @@ func (s server) authorize(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		next(w, r)
+		next(
+			w,
+			r.WithContext(
+				context.WithValue(r.Context(), domainSubject{}, id.Issuer+"\n"+id.Subject),
+			),
+		)
 	}
 }
 
