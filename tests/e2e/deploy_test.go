@@ -50,6 +50,7 @@ port = 8080
 	checkDeployOutput(t, address, "deploy", "-i", image, "--timeout=2m")
 	checkResponse(t, address, marker)
 	checkDeployStatus(t, address, image)
+	checkServiceList(t, address)
 	checkFailedBuildKeepsRelease(t, address, image)
 
 	marker = rand.Text()
@@ -63,6 +64,52 @@ port = 8080
 
 	kosm(t, "destroy")
 	waitForRemoval(t, address)
+}
+
+func checkServiceList(t *testing.T, address string) {
+	t.Helper()
+
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "kosm", "session.json")
+	var token string
+	err := json.Unmarshal(readSessionFile(t, path)["accessToken"], &token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, os.Getenv("KOSM_API_URL")+"/v1/services", nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request.Header.Set("Authorization", "Bearer "+token)
+	client := http.Client{Timeout: 5 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("list services: %s", response.Status)
+	}
+
+	var services []struct {
+		Name  string `json:"name"`
+		Phase string `json:"phase"`
+		URL   string `json:"url"`
+	}
+
+	err = json.NewDecoder(response.Body).Decode(&services)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(services) != 1 || services[0].Name != "hello" ||
+		services[0].Phase != "Ready" || services[0].URL != address {
+		t.Fatalf("unexpected services: %+v", services)
+	}
 }
 
 func checkSessionRefresh(t *testing.T) {

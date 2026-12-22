@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/markmelix/kosm/internal/api"
 )
 
 type remoteClient struct {
@@ -57,7 +59,7 @@ func (c remoteClient) request(
 	input io.Reader,
 ) (io.ReadCloser, error) {
 	endpoint, err := url.Parse(c.endpoint)
-	if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" ||
+	if err != nil || endpoint.Scheme != httpsScheme || endpoint.Host == "" ||
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Path != "" {
 		return nil, errors.New("KOSM_API_URL must be an HTTPS origin")
 	}
@@ -111,7 +113,7 @@ func (c remoteClient) accessToken(ctx context.Context) (string, error) {
 }
 
 func (c cli) remotePath() string {
-	return "/v1/services/" + c.manifest.Service.Name
+	return api.ServicesPath + "/" + c.manifest.Service.Name
 }
 
 func (c cli) remoteDestroy(ctx context.Context) error {

@@ -122,7 +122,7 @@ func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration
 			return errReleaseChanged
 		}
 
-		state := phase(service)
+		state := service.Phase()
 		message := state
 		if state != "Pending" {
 			message += ": " + service.Status.Message

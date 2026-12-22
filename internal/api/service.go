@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	Version    = "platform.kosm.io/v1alpha1"
-	Resource   = "kosmservices"
-	Kind       = "KosmService"
-	OwnerLabel = "platform.kosm.io/service-uid"
+	ServicesPath = "/v1/services"
+	Version      = "platform.kosm.io/v1alpha1"
+	Resource     = "kosmservices"
+	Kind         = "KosmService"
+	OwnerLabel   = "platform.kosm.io/service-uid"
 )
 
 type Metadata struct {
@@ -28,6 +29,20 @@ type Service struct {
 	Metadata   Metadata `json:"metadata"`
 	Spec       Spec     `json:"spec"`
 	Status     Status   `json:"status,omitzero"`
+}
+
+type ServiceSummary struct {
+	Name  string `json:"name"`
+	Phase string `json:"phase"`
+	URL   string `json:"url"`
+}
+
+func (s Service) Phase() string {
+	if s.Metadata.Generation != s.Status.ObservedGeneration || s.Status.Phase == "" {
+		return "Pending"
+	}
+
+	return s.Status.Phase
 }
 
 type Spec struct {
