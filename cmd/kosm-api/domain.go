@@ -312,8 +312,7 @@ func (s server) applyDomainAware(
 		return
 	}
 
-	release.ResourceVersion = current.Metadata.ResourceVersion
-	service, err := s.writeDomainAwareRelease(ctx, name, release, create)
+	service, err := s.writeDomainAwareRelease(ctx, name, release, current, create)
 	if err != nil {
 		kubeError(response, err)
 
@@ -327,27 +326,53 @@ func (s server) writeDomainAwareRelease(
 	ctx context.Context,
 	name string,
 	release api.ReleaseRequest,
+	current api.Service,
 	create bool,
 ) (api.Service, error) {
+	if !create {
+		return s.updateRelease(ctx, name, release, current)
+	}
+
 	desired := api.NewDesiredService(name, release)
 	var service api.Service
+	err := s.client.DoContext(ctx, http.MethodPost, s.servicesPath()+"?fieldManager=kosm-cli",
+		"application/json", desired, &service)
+	if err != nil {
+		return service, fmt.Errorf("create release: %w", err)
+	}
+
+	return service, nil
+}
+
+func (s server) updateRelease(
+	ctx context.Context,
+	name string,
+	release api.ReleaseRequest,
+	current api.Service,
+) (api.Service, error) {
+	const attempts = 3
+
+	var service api.Service
 	var err error
-	if create {
-		err = s.client.DoContext(ctx, http.MethodPost, s.servicesPath()+"?fieldManager=kosm-cli",
-			"application/json", desired, &service)
-	} else {
-		err = s.client.DoContext(
-			ctx,
-			http.MethodPatch,
-			s.servicePath(name)+"?fieldManager=kosm-cli",
-			"application/apply-patch+yaml",
-			desired,
-			&service,
-		)
+	for range attempts {
+		patch := api.NewReleasePatch(current.Metadata.ResourceVersion, release.Spec)
+		err = s.client.DoContext(ctx, http.MethodPatch, s.servicePath(name),
+			"application/merge-patch+json", patch, &service)
+		if !conflictingDomain(err) || release.ResourceVersion != "" {
+			break
+		}
+
+		latest, lookupErr := s.lookup(ctx, name)
+		if lookupErr != nil || latest.Metadata.UID != current.Metadata.UID ||
+			latest.Spec != current.Spec {
+			break
+		}
+
+		current = latest
 	}
 
 	if err != nil {
-		return service, fmt.Errorf("write release: %w", err)
+		return service, fmt.Errorf("update release: %w", err)
 	}
 
 	return service, nil

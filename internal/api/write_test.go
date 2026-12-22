@@ -25,6 +25,21 @@ func TestDesiredServiceJSON(t *testing.T) {
 	}`)
 }
 
+func TestReleasePatchJSON(t *testing.T) {
+	t.Parallel()
+
+	var spec api.Spec
+	spec.Image = "registry/demo"
+	spec.Port = 8080
+	spec.Domain = "example.org"
+
+	requireJSON(t, api.NewReleasePatch("17", spec), `{
+		"metadata":{"resourceVersion":"17"},
+		"spec":{"image":"registry/demo","port":8080,"domain":"example.org",
+			"postgres":null,"retention":null,"postgresPaused":false}
+	}`)
+}
+
 func TestStatusAndFinalizerPatchJSON(t *testing.T) {
 	t.Parallel()
 
