@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"flag"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +37,9 @@ name = "hello"
 port = 8080
 `)
 
-	login(t)
+	browserURL := recordBrowserLaunch(t)
+	login(t, browserURL)
+	checkSessionRefresh(t)
 	const address = "http://hello.apps.kosm.test"
 	marker := rand.Text()
 	writeBuildSource(t, marker)
@@ -59,6 +63,55 @@ port = 8080
 
 	kosm(t, "destroy")
 	waitForRemoval(t, address)
+}
+
+func checkSessionRefresh(t *testing.T) {
+	t.Helper()
+
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "kosm", "session.json")
+	before := readSessionFile(t, path)
+	if len(before["refreshToken"]) == 0 || string(before["refreshToken"]) == `""` {
+		t.Fatal("login did not obtain a refresh token")
+	}
+
+	expired, err := json.Marshal(time.Now().Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	access := string(before["accessToken"])
+	before["expiry"] = expired
+
+	body, err := json.Marshal(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, path, string(body))
+	checkServiceMissing(t)
+
+	after := readSessionFile(t, path)
+	if string(after["accessToken"]) == access ||
+		string(after["refreshToken"]) == string(before["refreshToken"]) {
+		t.Fatal("CLI did not save rotated credentials")
+	}
+}
+
+func readSessionFile(t *testing.T, path string) map[string]json.RawMessage {
+	t.Helper()
+
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var current map[string]json.RawMessage
+	err = json.Unmarshal(body, &current)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return current
 }
 
 func writeBuildSource(t *testing.T, marker string) {
@@ -154,7 +207,25 @@ func write(t *testing.T, name, content string) {
 	}
 }
 
-func login(t *testing.T) {
+func recordBrowserLaunch(t *testing.T) string {
+	t.Helper()
+
+	bin := t.TempDir()
+	urlFile := filepath.Join(bin, "sign-in-url")
+	t.Setenv("KOSM_TEST_BROWSER_URL", urlFile)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	opener := filepath.Join(bin, "xdg-open")
+	write(t, opener, "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$KOSM_TEST_BROWSER_URL\"\n")
+	err := os.Chmod(opener, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return urlFile
+}
+
+func login(t *testing.T, browserURL string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
@@ -170,10 +241,12 @@ func login(t *testing.T) {
 	}
 
 	scanner := bufio.NewScanner(stdout)
+	var address string
 
 	for scanner.Scan() {
 		if strings.HasPrefix(scanner.Text(), "https://keycloak:8443/") {
-			authorize(t, scanner.Text())
+			address = scanner.Text()
+			authorize(t, address)
 		}
 	}
 
@@ -183,6 +256,11 @@ func login(t *testing.T) {
 
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
+	}
+
+	opened, err := os.ReadFile(browserURL)
+	if err != nil || address == "" || strings.TrimSpace(string(opened)) != address {
+		t.Fatal("login did not open the printed sign-in URL")
 	}
 }
 

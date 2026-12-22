@@ -1,6 +1,8 @@
 {
   "realm": "kosm",
   "enabled": true,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "groups": [{ "name": "kosm-developers" }],
   "users": [
     {
