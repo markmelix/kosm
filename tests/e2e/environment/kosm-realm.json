@@ -25,8 +25,6 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "fullScopeAllowed": true,
-      "defaultClientScopes": ["profile"],
-      "optionalClientScopes": ["offline_access"],
       "redirectUris": ["http://127.0.0.1:43873/callback"],
       "attributes": { "pkce.code.challenge.method": "S256" },
       "protocolMappers": [
