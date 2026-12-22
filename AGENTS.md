@@ -13,6 +13,12 @@
 - Leave a blank line between all distinct code elements, including declarations, definitions, and logical blocks.
 - Write code and user-facing text in the application in English.
 
+### Pre-1.0 development
+
+- Until Kosm reaches v1.0.0, prioritize rapid development. Breaking changes
+  are acceptable. Compatibility layers and migrations are optional unless
+  the task explicitly requires them.
+
 ### Go
 
 - Run `just lint` and `just fmt-go-check` before pushing Go changes. Moved

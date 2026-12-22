@@ -131,10 +131,10 @@ metadata:
 spec:
   ingressClassName: traefik
   tls:
-    - hosts: [kosm.apps.socrat.alchemmist.xyz]
+    - hosts: [api.kosm.socrat.alchemmist.xyz]
       secretName: kosm-api-tls
   rules:
-    - host: kosm.apps.socrat.alchemmist.xyz
+    - host: api.kosm.socrat.alchemmist.xyz
       http:
         paths:
           - path: /

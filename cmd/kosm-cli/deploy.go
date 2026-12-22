@@ -25,6 +25,13 @@ var (
 )
 
 func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
+	if c.manifest.Service.Domain != "" {
+		err := c.prepareDomain(ctx, timeout)
+		if err != nil {
+			return err
+		}
+	}
+
 	if image == "" {
 		built, err := c.remoteBuild(ctx, os.Stderr)
 		if err != nil {
@@ -47,6 +54,7 @@ func (c cli) release(image string) api.ReleaseRequest {
 	return api.ReleaseRequest{
 		ResourceVersion: "",
 		Spec: api.Spec{
+			Domain:         c.manifest.Service.Domain,
 			PostgresPaused: false,
 			Postgres:       c.manifest.Postgres.Cluster,
 			Retention:      c.manifest.Postgres.Retention,
@@ -90,6 +98,7 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 
 func rollbackSpec(target, current api.Spec) api.Spec {
 	rollback := target
+	rollback.Domain = current.Domain
 	rollback.PostgresPaused = rollback.PostgresPaused ||
 		(target.Postgres == "" && current.Postgres != "")
 	rollback.Postgres = current.Postgres

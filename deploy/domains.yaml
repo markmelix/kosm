@@ -1,0 +1,61 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: kosmdomains.platform.kosm.io
+spec:
+  group: platform.kosm.io
+  scope: Namespaced
+  names:
+    plural: kosmdomains
+    singular: kosmdomain
+    kind: KosmDomain
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [domain, service, subject]
+              properties:
+                domain:
+                  type: string
+                  maxLength: 248
+                service:
+                  type: string
+                  maxLength: 40
+                subject:
+                  type: string
+                  minLength: 1
+                token:
+                  type: string
+                  maxLength: 64
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kosm-domains
+  namespace: kosm-test
+rules:
+  - apiGroups: [platform.kosm.io]
+    resources: [kosmdomains]
+    verbs: [get, list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kosm-domains
+  namespace: kosm-test
+subjects:
+  - kind: ServiceAccount
+    name: kosm-api
+    namespace: kosm-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kosm-domains

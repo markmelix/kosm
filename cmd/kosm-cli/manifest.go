@@ -21,8 +21,9 @@ type manifest struct {
 	} `toml:"postgres"`
 	Version int `toml:"version"`
 	Service struct {
-		Name string `toml:"name"`
-		Port int    `toml:"port"`
+		Domain string `toml:"domain"`
+		Name   string `toml:"name"`
+		Port   int    `toml:"port"`
 	} `toml:"service"`
 }
 
@@ -33,6 +34,7 @@ var (
 	errUnknownManifestField = errors.New("unsupported field")
 	errManifestVersion      = errors.New("manifest version must be 1")
 	errServicePort          = errors.New("service port must be between 1 and 65535")
+	errDomain               = errors.New("domain must be a lowercase DNS hostname")
 	errDockerfileType       = errors.New("the Dockerfile must be a regular file")
 )
 
@@ -58,6 +60,10 @@ func parseManifest(file string) (manifest, error) {
 
 	if !api.ValidName(config.Service.Name) {
 		return config, errServiceName
+	}
+
+	if config.Service.Domain != "" && !api.ValidDomain(config.Service.Domain) {
+		return config, errDomain
 	}
 
 	if config.Service.Port < 1 || config.Service.Port > 65535 {

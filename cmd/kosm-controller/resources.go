@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	portKey  = "port"
-	httpPort = "http"
-	pathKey  = "path"
+	portKey       = "port"
+	httpPort      = "http"
+	pathKey       = "path"
+	secretNameKey = "secretName"
 )
 
 type condition struct {
@@ -137,8 +138,8 @@ func attachPostgres(container, pod object, secret string) {
 		{
 			"name": "pg-ca",
 			"secret": object{
-				"secretName": secret,
-				"items":      []object{{"key": "ca.crt", pathKey: "ca.crt"}},
+				secretNameKey: secret,
+				"items":       []object{{"key": "ca.crt", pathKey: "ca.crt"}},
 			},
 		},
 	}
@@ -159,6 +160,10 @@ func serviceObject(service api.Service) object {
 }
 
 func (c controller) ingress(name, host string) object {
+	return c.ingressForHost(name, host, c.certificateName(name), c.wildcardCertificate == "")
+}
+
+func (c controller) ingressForHost(name, host, certificate string, issueCertificate bool) object {
 	metadata := object{}
 	spec := object{
 		"ingressClassName": c.ingressClass,
@@ -171,12 +176,12 @@ func (c controller) ingress(name, host string) object {
 			}}},
 		}},
 	}
-	if certificate := c.certificateName(name); certificate != "" {
-		if c.wildcardCertificate == "" {
+	if certificate != "" {
+		if issueCertificate {
 			metadata["annotations"] = object{"cert-manager.io/cluster-issuer": c.issuer}
 		}
 
-		spec["tls"] = []object{{"hosts": []string{host}, "secretName": certificate}}
+		spec["tls"] = []object{{"hosts": []string{host}, secretNameKey: certificate}}
 	}
 
 	return object{
@@ -197,4 +202,8 @@ func (c controller) certificateName(name string) string {
 	}
 
 	return ""
+}
+
+func (c controller) customIngress(name, domain string) object {
+	return c.ingressForHost(name, domain, name+"-domain-tls", true)
 }

@@ -11,7 +11,7 @@ import (
 
 func TestIngressWildcardCertificate(t *testing.T) {
 	c := controller{issuer: "letsencrypt-http01", wildcardCertificate: "kosm-wildcard-tls"}
-	ingress := c.ingress("hello-12345678", "hello.apps.socrat.alchemmist.xyz")
+	ingress := c.ingress("hello-12345678", "hello.kosm.socrat.alchemmist.xyz")
 
 	if _, ok := ingress["metadata"].(object)["annotations"]; ok {
 		t.Fatal("Shared TLS must skip per-service certificate issuance")
@@ -23,7 +23,7 @@ func TestIngressWildcardCertificate(t *testing.T) {
 	}
 
 	c.wildcardCertificate = ""
-	ingress = c.ingress("hello-12345678", "hello.apps.socrat.alchemmist.xyz")
+	ingress = c.ingress("hello-12345678", "hello.kosm.socrat.alchemmist.xyz")
 	annotations := ingress["metadata"].(object)["annotations"].(object)
 	if annotations["cert-manager.io/cluster-issuer"] != "letsencrypt-http01" ||
 		c.certificateName("hello") != "hello-tls" {
@@ -67,5 +67,40 @@ func TestPostgresPodBinding(t *testing.T) {
 
 	if bytes.Contains(after, []byte("postgresql://")) {
 		t.Fatal("DSN should not be in the Deployment")
+	}
+}
+
+func TestCustomIngressUsesItsOwnCertificate(t *testing.T) {
+	t.Parallel()
+
+	var platform controller
+	platform.ingressClass = "traefik"
+	platform.issuer = "letsencrypt-http01"
+	platform.wildcardCertificate = "kosm-wildcard-tls"
+
+	ingress := platform.customIngress("hello-resource", "example.org")
+	metadata, present := ingress["metadata"].(object)
+	if !present {
+		t.Fatal("ingress is missing metadata")
+	}
+
+	annotations, present := metadata["annotations"].(object)
+	if !present || annotations["cert-manager.io/cluster-issuer"] != platform.issuer {
+		t.Fatal("custom domain must use the configured issuer")
+	}
+
+	spec, present := ingress["spec"].(object)
+	if !present {
+		t.Fatal("ingress is missing a spec")
+	}
+
+	tls, present := spec["tls"].([]object)
+	if !present || len(tls) != 1 || tls[0]["secretName"] != "hello-resource-domain-tls" {
+		t.Fatal("custom domain must use its own TLS secret")
+	}
+
+	hosts, present := tls[0]["hosts"].([]string)
+	if !present || len(hosts) != 1 || hosts[0] != "example.org" {
+		t.Fatal("certificate must cover the custom domain")
 	}
 }

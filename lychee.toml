@@ -20,6 +20,7 @@ exclude = [
   '^https://api\.kosm\.test/?$',
   '^http://hello\.apps\.kosm\.test/?$',
   '^https://dex:5556/?$',
+  '^https://api\.kosm\.socrat\.alchemmist\.xyz/?$',
   '^https://kosm\.apps\.socrat\.alchemmist\.xyz/?$',
   '^https://kubernetes\.default\.svc/',
   '^https://github\.com/(\$%7BGITHUB_REPOSITORY%7D\.git|%7Brepository%7D/commit/%7Bcommit%7D)$',

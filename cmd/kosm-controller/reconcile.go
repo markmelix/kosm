@@ -35,6 +35,9 @@ func (c controller) rolloutStatus(service api.Service, host string) api.Status {
 	status.ObservedGeneration = service.Metadata.Generation
 	status.PostgresReady = false
 	status.URL = c.serviceURL(host)
+	if service.Spec.Domain != "" {
+		status.URL = "https://" + service.Spec.Domain
+	}
 
 	status.Phase, status.Message = c.rollout(service, host, &status)
 	if status.Phase == phaseReady && (status.Current == nil || *status.Current != service.Spec) {
@@ -115,7 +118,12 @@ func (c controller) applyWorkload(service api.Service, host string) (string, str
 		return phase, message
 	}
 
-	return c.endpointState(name, base)
+	phase, message = c.endpointState(name, base)
+	if phase == phaseReady && service.Spec.Domain != "" {
+		return c.certificateState(name+"-domain-tls", base)
+	}
+
+	return phase, message
 }
 
 func (c controller) applyWorkloadResources(
@@ -157,6 +165,16 @@ func (c controller) applyWorkloadResources(
 		return deployment, err
 	}
 
+	if service.Spec.Domain != "" {
+		err = c.apply(
+			"/apis/networking.k8s.io/v1"+base+"/ingresses",
+			name+"-domain", service, c.customIngress(name, service.Spec.Domain), nil,
+		)
+		if err != nil {
+			return deployment, err
+		}
+	}
+
 	return deployment, nil
 }
 
@@ -184,6 +202,10 @@ func (c controller) endpointState(name, base string) (string, string) {
 		return phaseReady, "Application rollout completed"
 	}
 
+	return c.certificateState(certificateName, base)
+}
+
+func (c controller) certificateState(certificateName, base string) (string, string) {
 	var certificate struct {
 		Status struct {
 			Conditions []condition

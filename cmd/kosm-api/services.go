@@ -110,25 +110,11 @@ func (s server) apply(w http.ResponseWriter, r *http.Request, release api.Releas
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	const applyTimeout = 15 * time.Second
+	ctx, cancel := context.WithTimeout(r.Context(), applyTimeout)
 	defer cancel()
 
-	var service api.Service
-	err := s.client.DoContext(
-		ctx,
-		http.MethodPatch,
-		s.servicePath(name)+"?fieldManager=kosm-cli",
-		"application/apply-patch+yaml",
-		api.NewDesiredService(name, release),
-		&service,
-	)
-	if err != nil {
-		kubeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, service)
+	s.applyDomainAware(ctx, w, r, release)
 }
 
 func (s server) allowed(spec api.Spec) bool {
@@ -143,10 +129,22 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 
 	name := r.PathValue("name")
 	service, err := s.lookup(ctx, name)
+	if err == nil && service.Spec.Domain != "" {
+		claimErr := s.checkDomain(ctx, r, service.Spec.Domain)
+		if claimErr != nil {
+			domainError(w, claimErr)
+
+			return
+		}
+	}
+
 	if err == nil {
 		options := map[string]any{
 			"propagationPolicy": "Foreground",
-			"preconditions":     map[string]string{"uid": service.Metadata.UID},
+			"preconditions": map[string]string{
+				"uid":             service.Metadata.UID,
+				"resourceVersion": service.Metadata.ResourceVersion,
+			},
 		}
 		err = s.client.DoContext(
 			ctx,

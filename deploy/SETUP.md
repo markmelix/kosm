@@ -1,7 +1,7 @@
 ## Set up authenticated remote deployment on Socrat
 
 This overlay includes the existing controller and adds the HTTPS API at
-`kosm.apps.socrat.alchemmist.xyz`. It serves one trusted sandbox. Every member
+`api.kosm.socrat.alchemmist.xyz`. It serves one trusted sandbox. Every member
 of `kosm-developers` can deploy code and read or remove any service in that
 sandbox. Use a dedicated BuildKit worker for this trust group, outside the Socrat
 cluster on a dedicated VM or build host. Dockerfiles execute code on that worker.
@@ -72,11 +72,11 @@ To admit future applications without individual DNS changes, the public entrance
 can admit the entire apps suffix through the managed Kosm canary. Provision a
 DNS-01 Certificate and Secret with the same name in `kosm-test`, then set
 `KOSM_WILDCARD_CERTIFICATE` to that name on the controller. The Certificate must
-cover `*.apps.socrat.alchemmist.xyz`. Kosm uses the shared certificate for
+cover `*.kosm.socrat.alchemmist.xyz`. Kosm uses the shared certificate for
 each generated hostname and waits for it to be ready. Only the DNS publisher
 and public entrance need a one-time platform change.
 
-After Argo CD syncs, check `GET https://kosm.apps.socrat.alchemmist.xyz/healthz`.
+After Argo CD syncs, check `GET https://api.kosm.socrat.alchemmist.xyz/healthz`.
 Then use the CLI from a machine that can reach the API and Authentik:
 
 ```sh

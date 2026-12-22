@@ -46,6 +46,7 @@ func (s Service) Phase() string {
 }
 
 type Spec struct {
+	Domain         string `json:"domain,omitempty"`
 	PostgresPaused bool   `json:"postgresPaused"`
 	Postgres       string `json:"postgres,omitempty"`
 	Retention      string `json:"retention,omitempty"`
