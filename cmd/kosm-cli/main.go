@@ -82,12 +82,10 @@ func run(ctx context.Context, args []string) error {
 		return validate(config)
 	}
 
-	token, err := loadSession(endpoint)
-	if err != nil {
-		return err
+	app := cli{
+		manifest: config,
+		remote:   remoteClient{endpoint: endpoint, token: "", useSession: true},
 	}
-
-	app := cli{manifest: config, remote: remoteClient{endpoint: endpoint, token: token}}
 
 	return app.execute(ctx, command, options)
 }
@@ -232,11 +230,14 @@ func openService(ctx context.Context, address string) error {
 }
 
 func browserCommand(ctx context.Context) *exec.Cmd {
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		return exec.CommandContext(ctx, openCommand)
+	case "windows":
+		return exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler")
+	default:
+		return exec.CommandContext(ctx, "xdg-open")
 	}
-
-	return exec.CommandContext(ctx, "xdg-open")
 }
 
 func runBrowser(command *exec.Cmd) error {

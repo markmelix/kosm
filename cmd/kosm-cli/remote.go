@@ -13,8 +13,9 @@ import (
 )
 
 type remoteClient struct {
-	endpoint string
-	token    string
+	endpoint   string
+	token      string
+	useSession bool
 }
 
 type remoteError struct {
@@ -66,8 +67,13 @@ func (c remoteClient) request(
 		return nil, err
 	}
 
-	if c.token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.token)
+	token, err := c.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	request.Header.Set("Content-Type", kind)
@@ -94,6 +100,14 @@ func (c remoteClient) request(
 	}
 
 	return response.Body, nil
+}
+
+func (c remoteClient) accessToken(ctx context.Context) (string, error) {
+	if c.useSession {
+		return loadSession(ctx, c.endpoint)
+	}
+
+	return c.token, nil
 }
 
 func (c cli) remotePath() string {
