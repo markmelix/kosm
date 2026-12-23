@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: client
+  labels:
+    app: kosm-e2e-client
 spec:
   automountServiceAccountToken: false
   hostAliases:
@@ -21,8 +23,6 @@ spec:
           value: https://api.kosm.test
         - name: SSL_CERT_FILE
           value: /ca/ca.crt
-        - name: GIT_SSL_CAINFO
-          value: /etc/ssl/certs/ca-certificates.crt
         - name: HOME
           value: /tmp
         - name: TEST_PASSWORD
@@ -31,6 +31,13 @@ spec:
       volumeMounts:
         - name: ca
           mountPath: /ca
+        - name: github-tls
+          mountPath: /github-tls
+          readOnly: true
   volumes:
+    - name: github-tls
+      secret:
+        secretName: git-fixture-tls
+        defaultMode: 292
     - name: ca
       configMap: { name: test-ca }

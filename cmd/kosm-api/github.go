@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	githubAPI         = "https://api.github.com"
+	githubAPIHost     = "api.github.com"
 	maxGitHubMetadata = 16 << 10
 )
 
@@ -37,6 +37,9 @@ var (
 	)
 	errCommitNotPushed = errors.New("commit is not reachable from the remote branch")
 	errGitHubRequest   = errors.New("GitHub request failed")
+	errGitHubRateLimit = errors.New(
+		"GitHub rate limit reached; retry after the GitHub rate limit resets",
+	)
 )
 
 type githubSource struct {
@@ -314,7 +317,7 @@ func githubRequest(
 	method, path, token string,
 	body io.Reader,
 ) (*http.Response, error) {
-	request, err := http.NewRequestWithContext(ctx, method, githubAPI+path, body)
+	request, err := http.NewRequestWithContext(ctx, method, "https://"+githubAPIHost+path, body)
 	if err != nil {
 		return nil, errGitHubRequest
 	}
@@ -340,6 +343,12 @@ func githubRequest(
 	}
 
 	_ = response.Body.Close()
+
+	if response.StatusCode == http.StatusTooManyRequests ||
+		(response.StatusCode == http.StatusForbidden &&
+			(response.Header.Get("X-Ratelimit-Remaining") == "0" || response.Header.Get("Retry-After") != "")) {
+		return nil, errGitHubRateLimit
+	}
 
 	if response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusForbidden {
 		return nil, errRepositoryAccess

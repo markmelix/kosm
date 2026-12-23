@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-fixture
+spec:
+  selector:
+    app: kosm-e2e-client
+  ports:
+    - port: 443
+      targetPort: 8444

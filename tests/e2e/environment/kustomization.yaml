@@ -4,6 +4,7 @@ namespace: kosm-test
 resources:
   - ../../environment
   - keycloak.yaml
+  - git-fixture.yaml
 configMapGenerator:
   - name: keycloak-realm
     files: [kosm-realm.json]

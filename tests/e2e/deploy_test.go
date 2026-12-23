@@ -30,23 +30,27 @@ func TestDeploy(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
-	const commit = "119308d571bb5b7de2bf5f53087ec53d55702ed4"
-	openFixture(t, commit)
+	first, second := openFixture(t)
 	browserURL := recordBrowserLaunch(t)
 	login(t, browserURL)
 	checkSessionRefresh(t)
 	const address = "http://hello.apps.kosm.test"
 
-	image := buildOnly(t)
+	image := buildOnly(t, first)
 	checkServiceMissing(t)
-	checkDirtyCheckout(t, commit)
-	checkUnpushedCommit(t, commit)
-	checkDeployOutput(t, address, "deploy", "--commit", commit, "--timeout=2m")
-	checkResponse(t, address, "Hello world")
-	checkDeployStatus(t, address, image, commit)
+	checkDirtyCheckout(t, second)
+	checkUnpushedCommit(t, second)
+	checkDeployOutput(t, address, "deploy", "--commit", first, "--timeout=2m")
+	checkResponse(t, address, "First release")
+	checkDeployStatus(t, address, image, first)
 	checkServiceList(t, address)
-	checkDeployOutput(t, address, "rollback", "--commit", commit, "--timeout=2m")
-	checkDeployStatus(t, address, image, commit)
+
+	checkDeployOutput(t, address, "deploy", "--timeout=2m")
+	checkResponse(t, address, "Second release")
+
+	checkDeployOutput(t, address, "rollback", "--commit", first, "--timeout=2m")
+	checkResponse(t, address, "First release")
+	checkDeployStatus(t, address, image, first)
 
 	kosm(t, "destroy")
 	waitForRemoval(t, address)
@@ -147,13 +151,6 @@ func readSessionFile(t *testing.T, path string) map[string]json.RawMessage {
 	return current
 }
 
-func openFixture(t *testing.T, commit string) {
-	t.Helper()
-
-	git(t, "clone", "--branch", "main", "https://github.com/markmelix/kosm-test-app.git", ".")
-	git(t, "reset", "--hard", commit)
-}
-
 func checkDirtyCheckout(t *testing.T, commit string) {
 	t.Helper()
 
@@ -181,7 +178,7 @@ func rejectDeploy(t *testing.T, message string) {
 	}
 }
 
-func git(t *testing.T, args ...string) {
+func git(t *testing.T, args ...string) string {
 	t.Helper()
 
 	cmd := exec.CommandContext(t.Context(), "git")
@@ -190,10 +187,16 @@ func git(t *testing.T, args ...string) {
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, output)
 	}
+
+	return strings.TrimSpace(string(output))
 }
 
-func buildOnly(t *testing.T) string {
+func buildOnly(t *testing.T, commit string) string {
 	t.Helper()
+	head := git(t, "rev-parse", "HEAD")
+	git(t, "reset", "--hard", commit)
+	defer git(t, "reset", "--hard", head)
+
 	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "build")
 	var progress strings.Builder
 	cmd.Stderr = &progress

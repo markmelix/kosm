@@ -290,6 +290,9 @@ func (g *githubSource) writeGitError(response http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errRepositoryAccess):
 		http.Error(response, g.repositoryAccessMessage(), http.StatusForbidden)
+	case errors.Is(err, errGitHubRateLimit):
+		http.Error(response, err.Error(), http.StatusTooManyRequests)
+
 	case errors.Is(err, errCommitNotPushed):
 		http.Error(response, err.Error(), http.StatusConflict)
 	default:
