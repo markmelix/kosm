@@ -75,6 +75,7 @@ type Status struct {
 func ValidName(name string) bool {
 	return name != "kosm" &&
 		name != "api" &&
+		name != "mcp" &&
 		name != "controller" &&
 		name != "canary" &&
 		namePattern.MatchString(name)
