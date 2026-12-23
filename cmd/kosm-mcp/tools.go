@@ -323,15 +323,11 @@ func (s *toolServer) getOperation(
 func (s *toolServer) prepareDomain(
 	ctx context.Context, info *auth.TokenInfo, input domainInput,
 ) (api.DomainInstructions, error) {
-	return serviceRequest[api.DomainInstructions](
-		ctx,
-		s.platform,
-		info,
-		input.Name,
-		http.MethodPut,
-		"/domain",
-		api.DomainRequest{Domain: input.Domain},
-	)
+	var result api.DomainInstructions
+	err := s.serviceRequest(ctx, info, input.Name, http.MethodPut, "/domain",
+		api.DomainRequest{Domain: input.Domain}, &result)
+
+	return result, err
 }
 
 func (s *toolServer) rollback(
@@ -350,15 +346,10 @@ func (s *toolServer) rollback(
 		ResourceVersion: "",
 	}
 
-	return serviceRequest[api.Service](
-		ctx,
-		s.platform,
-		info,
-		input.Name,
-		http.MethodPost,
-		"/rollback",
-		payload,
-	)
+	var service api.Service
+	err := s.serviceRequest(ctx, info, input.Name, http.MethodPost, "/rollback", payload, &service)
+
+	return service, err
 }
 
 func (s *toolServer) destroy(
@@ -370,15 +361,7 @@ func (s *toolServer) destroy(
 		return destroyResult{}, errConfirmDestroy
 	}
 
-	_, err := serviceRequest[struct{}](
-		ctx,
-		s.platform,
-		info,
-		input.Name,
-		http.MethodDelete,
-		"",
-		nil,
-	)
+	err := s.serviceRequest(ctx, info, input.Name, http.MethodDelete, "", nil, nil)
 
 	return destroyResult{Accepted: err == nil}, err
 }
