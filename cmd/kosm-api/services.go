@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -156,6 +157,13 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s server) logs(w http.ResponseWriter, r *http.Request) {
+	options, valid := logOptions(r.URL.Query())
+	if !valid {
+		http.Error(w, "Set follow to true or false and tailLines to a value from 1 to 1000", http.StatusBadRequest)
+
+		return
+	}
+
 	service, err := s.lookup(r.Context(), r.PathValue("name"))
 	if err != nil {
 		kubeError(w, err)
@@ -210,7 +218,7 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	body, err := s.client.Request(
 		ctx,
 		http.MethodGet,
-		base+"/"+latest.Metadata.Name+"/log?container=app&tailLines=100&follow=true",
+		base+"/"+latest.Metadata.Name+"/log?"+options.Encode(),
 		"",
 		nil,
 	)
@@ -223,6 +231,37 @@ func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	defer body.Close()
 
 	streamPodLogs(w, body)
+}
+
+func logOptions(query url.Values) (url.Values, bool) {
+	const (
+		defaultLines = 100
+		maxLines     = 1000
+	)
+
+	follow := query.Get("follow")
+	switch follow {
+	case "":
+		follow = "true"
+	case "true", "false":
+	default:
+		return nil, false
+	}
+
+	lines := defaultLines
+	if raw := query.Get("tailLines"); raw != "" {
+		var err error
+		lines, err = strconv.Atoi(raw)
+		if err != nil || lines < 1 || lines > maxLines {
+			return nil, false
+		}
+	}
+
+	return url.Values{
+		"container": {"app"},
+		"follow":    {follow},
+		"tailLines": {strconv.Itoa(lines)},
+	}, true
 }
 
 func streamPodLogs(response http.ResponseWriter, body io.Reader) {

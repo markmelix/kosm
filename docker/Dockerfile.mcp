@@ -1,0 +1,14 @@
+FROM golang:1.26.12 AS build
+
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY cmd/kosm-mcp ./cmd/kosm-mcp
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -o /kosm-mcp ./cmd/kosm-mcp
+
+FROM scratch
+
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /kosm-mcp /kosm-mcp
+USER 65532:65532
+ENTRYPOINT ["/kosm-mcp"]

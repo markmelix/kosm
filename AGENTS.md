@@ -1,3 +1,12 @@
+## Verification
+
+- Run heavyweight verification in GitHub Actions using the repository's existing
+  checks. Push the branch, then inspect the results for the current PR head.
+  Use CI for full test suites, repository-wide lint, integration and end-to-end
+  tests, and checks that start containers or Kubernetes.
+- Run only very fast, lightweight checks locally, such as `git diff --check`
+  or formatting a changed file with an already installed formatter.
+
 ## Coding Guidelines
 
 - Preserve existing comments. Describe each Go package in one brief package
@@ -21,8 +30,8 @@
 
 ### Go
 
-- Run `just lint` and `just fmt-go-check` before pushing Go changes. Moved
-  or edited lines can expose lint violations already present in the code.
+- Verify the Go lint and formatting checks in CI on the current PR head.
+  Moved or edited lines can expose lint violations already present in the code.
 - Define fixed errors at package scope and start error messages with a lowercase
   letter. Wrap errors with `fmt.Errorf` and `%w` when adding details or returning
   an error from another package.

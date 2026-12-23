@@ -19,15 +19,15 @@ if ! grep -Fq 'name: kosmbuilds.platform.kosm.io' "$schema"; then
 fi
 
 manifest=deploy/kosm/kustomization.yaml
-python3 - "$work_dir/homelab/$manifest" <<'PY'
+mcp_manifest=deploy/kosm-active/kustomization.yaml
+python3 - "$work_dir/homelab/$manifest" "$work_dir/homelab/$mcp_manifest" <<'PY'
 import os
 import re
 import sys
 from pathlib import Path
 
-path = Path(sys.argv[1])
-text = path.read_text()
-for component, variable in (("controller", "CONTROLLER_DIGEST"), ("api", "API_DIGEST")):
+def update_digest(path, component, variable):
+    text = path.read_text()
     digest = os.environ[variable]
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
         sys.exit(f"Invalid digest for {component}")
@@ -36,14 +36,22 @@ for component, variable in (("controller", "CONTROLLER_DIGEST"), ("api", "API_DI
     text, count = re.subn(entry, lambda match: match[1] + digest, text)
     if count != 1:
         sys.exit(f"Expected exactly one pinned image for {component}")
-path.write_text(text)
+    path.write_text(text)
+
+
+manifest = Path(sys.argv[1])
+update_digest(manifest, "controller", "CONTROLLER_DIGEST")
+update_digest(manifest, "api", "API_DIGEST")
+mcp_manifest = Path(sys.argv[2])
+if "name: harbor.socrat.alchemmist.xyz/kosm/mcp" in mcp_manifest.read_text():
+    update_digest(mcp_manifest, "mcp", "MCP_DIGEST")
 PY
 
 cd "$work_dir/homelab"
-if git diff --quiet -- "$manifest"; then
+if git diff --quiet -- "$manifest" "$mcp_manifest"; then
   exit 0
 fi
-git add -- "$manifest"
+git add -- "$manifest" "$mcp_manifest"
 git -c user.name=socrat-releaser -c user.email=socrat-releaser@users.noreply.github.com \
   commit -m 'chore(kosm): deploy images' -m "Source: ${GITHUB_REPOSITORY}@${GITHUB_SHA}"
 
