@@ -1,9 +1,6 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/markmelix/kosm/internal/api"
@@ -37,17 +34,5 @@ func TestPostgresAllowlist(t *testing.T) {
 	spec.Postgres = "production"
 	if platform.allowed(spec) {
 		t.Fatal("accepted an unlisted cluster")
-	}
-
-	req := httptest.NewRequestWithContext(t.Context(),
-		http.MethodPost,
-		"/build?port=8080&postgres=production&retention=delete",
-		strings.NewReader("not a build context"),
-	)
-	response := httptest.NewRecorder()
-	platform.build(response, req)
-	if response.Code != http.StatusBadRequest ||
-		!strings.Contains(response.Body.String(), "PostgreSQL") {
-		t.Fatal("invalid target should be rejected before starting a build")
 	}
 }

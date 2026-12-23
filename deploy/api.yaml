@@ -144,3 +144,27 @@ spec:
                 name: kosm-api
                 port:
                   number: 80
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kosm-build-records
+  namespace: kosm-test
+rules:
+  - apiGroups: [platform.kosm.io]
+    resources: [kosmbuilds]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kosm-build-records
+  namespace: kosm-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kosm-build-records
+subjects:
+  - kind: ServiceAccount
+    name: kosm-api
+    namespace: kosm-test

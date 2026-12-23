@@ -3,8 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -75,20 +73,6 @@ func (s server) get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, service)
-}
-
-func (s server) put(w http.ResponseWriter, r *http.Request) {
-	var release api.ReleaseRequest
-	parser := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	parser.DisallowUnknownFields()
-	err := parser.Decode(&release)
-	if err != nil || !errors.Is(parser.Decode(new(any)), io.EOF) {
-		http.Error(w, "Invalid release", http.StatusBadRequest)
-
-		return
-	}
-
-	s.apply(w, r, release)
 }
 
 func (s server) apply(w http.ResponseWriter, r *http.Request, release api.ReleaseRequest) {

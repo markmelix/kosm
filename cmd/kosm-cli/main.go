@@ -21,6 +21,7 @@ import (
 const (
 	serviceRequestTimeout = 15 * time.Second
 	deployCommand         = "deploy"
+	rollbackCommand       = "rollback"
 	openCommand           = "open"
 	usage                 = "usage: kosm <login|validate|build|deploy|status|logs|dash|open|rollback|destroy>"
 )
@@ -31,11 +32,12 @@ var (
 )
 
 type commandOptions struct {
-	image   string
+	commit  string
 	timeout time.Duration
 }
 
 type cli struct {
+	source   api.GitRequest
 	manifest manifest
 	remote   remoteClient
 }
@@ -78,6 +80,10 @@ func run(ctx context.Context, args []string) error {
 		return runDashboard(ctx, remote)
 	}
 
+	if command == deployCommand || command == "build" {
+		return runGitCommand(ctx, remote, command, options)
+	}
+
 	config, err := readManifest()
 	if err != nil {
 		return err
@@ -90,9 +96,29 @@ func run(ctx context.Context, args []string) error {
 	app := cli{
 		manifest: config,
 		remote:   remote,
+		source:   api.GitRequest{},
 	}
 
 	return app.execute(ctx, command, options)
+}
+
+func runGitCommand(
+	ctx context.Context,
+	remote remoteClient,
+	command string,
+	options commandOptions,
+) error {
+	source, config, err := gitProject(ctx, options.commit)
+	if err != nil {
+		return err
+	}
+
+	app := cli{manifest: config, remote: remote, source: source}
+	if command == "build" {
+		return app.printBuiltImage(ctx, os.Stdout, os.Stderr)
+	}
+
+	return app.deploy(ctx, options.timeout)
 }
 
 func wantsHelp(args []string) bool {
@@ -104,12 +130,8 @@ func parseOptions(command string, args []string) (commandOptions, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	var options commandOptions
 
-	if command == deployCommand {
-		flags.StringVar(&options.image, "image", "", "Prebuilt image pinned by digest")
-		flags.StringVar(&options.image, "i", "", "Prebuilt image pinned by digest")
-	}
-
-	if command == deployCommand || command == "rollback" {
+	if command == deployCommand || command == rollbackCommand {
+		flags.StringVar(&options.commit, "commit", "", "Full Git commit SHA")
 		flags.DurationVar(
 			&options.timeout,
 			"timeout",
@@ -121,6 +143,13 @@ func parseOptions(command string, args []string) (commandOptions, error) {
 	err := flags.Parse(args)
 	if err != nil {
 		return options, fmt.Errorf("parse %s flags: %w", command, err)
+	}
+
+	if flags.NArg() == 1 && (command == deployCommand || command == rollbackCommand) &&
+		options.commit == "" {
+		options.commit = flags.Arg(0)
+
+		return options, nil
 	}
 
 	if flags.NArg() != 0 {
@@ -143,13 +172,9 @@ func validate(config manifest) error {
 
 func (c cli) execute(ctx context.Context, command string, options commandOptions) error {
 	switch command {
-	case "build":
-		return c.printBuiltImage(ctx, os.Stdout, os.Stderr)
-	case deployCommand:
-		return c.deploy(ctx, options.image, options.timeout)
-	case "rollback":
+	case rollbackCommand:
 		return c.withService(ctx, func(service api.Service) error {
-			return c.rollback(ctx, service, options.timeout)
+			return c.rollback(ctx, service, options.commit, options.timeout)
 		})
 	case "status", "logs", openCommand, "destroy":
 		return c.withService(ctx, func(service api.Service) error {
@@ -202,9 +227,31 @@ func printStatus(service api.Service) {
 		service.Phase(),
 		service.Spec.Image,
 	)
+	if service.Spec.Source.Commit != "" {
+		_, _ = fmt.Fprintf(
+			os.Stdout,
+			"Source: %s@%s\n",
+			service.Spec.Source.Repository,
+			service.Spec.Source.Commit,
+		)
+	}
+
+	if service.Spec.Actor != "" {
+		_, _ = fmt.Fprintf(os.Stdout, "Deployed by: %s\n", releaseSubject(service.Spec.Actor))
+	}
+
 	if service.Metadata.Generation == service.Status.ObservedGeneration {
 		_, _ = fmt.Fprintf(os.Stdout, "%s\n%s\n", service.Status.Message, service.Status.URL)
 	}
+}
+
+func releaseSubject(actor string) string {
+	_, subject, found := strings.Cut(actor, "\n")
+	if found {
+		return subject
+	}
+
+	return actor
 }
 
 func (c cli) streamLogs(ctx context.Context) error {

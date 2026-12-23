@@ -25,6 +25,7 @@ if [[ ${KOSM_TEST_SUITE:-integration} == e2e ]]; then
   overlay=../e2e/environment
   identity=keycloak
   issue_certificate api.kosm.test kosm-api-tls
+  issue_certificate api.github.com git-fixture-tls
   kubectl -n kosm-test create configmap test-ca --from-file="$work/ca.crt"
   openssl rand -hex 24 | tr -d '\n' >"$work/password"
   kubectl -n kosm-test create secret generic e2e-user --from-file="$work/password"
@@ -37,6 +38,11 @@ kubectl -n kosm-test create secret generic kosm-harbor-build --from-literal='.do
 helm install traefik traefik --repo https://traefik.github.io/charts --version 37.1.1 \
   --set service.type=ClusterIP --set providers.kubernetesCRD.enabled=false --wait --timeout 3m
 kubectl kustomize "$overlay" | sed "s/:local$/:${KOSM_TEST_CLUSTER:?}/" | kubectl apply -f -
+if [[ ${KOSM_TEST_SUITE:-integration} == e2e ]]; then
+  fixture_ip=$(kubectl -n kosm-test get service git-fixture -o jsonpath='{.spec.clusterIP}')
+  kubectl -n kosm-test patch deployment kosm-api --type=merge \
+    -p "{\"spec\":{\"template\":{\"spec\":{\"hostAliases\":[{\"ip\":\"$fixture_ip\",\"hostnames\":[\"api.github.com\"]}]}}}}"
+fi
 kubectl wait --for=condition=Established crd/kosmservices.platform.kosm.io --timeout=60s
 kubectl -n kosm-test wait --for=condition=Ready "pod/$identity" pod/buildkit --timeout=180s
 kubectl -n kosm-test rollout status deployment/kosm-controller --timeout=120s

@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: client
+  labels:
+    app: kosm-e2e-client
 spec:
   automountServiceAccountToken: false
   hostAliases:
@@ -9,7 +11,7 @@ spec:
       hostnames: [api.kosm.test, hello.apps.kosm.test]
   containers:
     - name: client
-      image: busybox:1.37.0
+      image: alpine/git:v2.49.1
       command: [sleep, "1200"]
       securityContext:
         runAsUser: 65532
@@ -29,6 +31,13 @@ spec:
       volumeMounts:
         - name: ca
           mountPath: /ca
+        - name: github-tls
+          mountPath: /github-tls
+          readOnly: true
   volumes:
+    - name: github-tls
+      secret:
+        secretName: git-fixture-tls
+        defaultMode: 292
     - name: ca
       configMap: { name: test-ca }

@@ -46,6 +46,9 @@ func (s Service) Phase() string {
 }
 
 type Spec struct {
+	PrivateSource    bool             `json:"privateSource,omitempty"`
+	Source           GitSource        `json:"source,omitzero"`
+	Actor            string           `json:"actor,omitempty"`
 	DomainRetirement DomainRetirement `json:"domainRetirement,omitzero"`
 	Domain           string           `json:"domain,omitempty"`
 	PostgresPaused   bool             `json:"postgresPaused"`
@@ -56,16 +59,17 @@ type Spec struct {
 }
 
 type Status struct {
-	RetiredDomainUID   string `json:"retiredDomainUid,omitempty"`
-	PostgresBound      bool   `json:"postgresBound,omitempty"`
-	PostgresReady      bool   `json:"postgresReady"`
-	PostgresTarget     string `json:"postgresTarget,omitempty"`
-	ObservedGeneration int64  `json:"observedGeneration"`
-	Phase              string `json:"phase"`
-	Message            string `json:"message"`
-	URL                string `json:"url"`
-	Current            *Spec  `json:"current"`
-	Previous           *Spec  `json:"previous"`
+	History            []ReleaseRecord `json:"history,omitempty"`
+	RetiredDomainUID   string          `json:"retiredDomainUid,omitempty"`
+	PostgresBound      bool            `json:"postgresBound,omitempty"`
+	PostgresReady      bool            `json:"postgresReady"`
+	PostgresTarget     string          `json:"postgresTarget,omitempty"`
+	ObservedGeneration int64           `json:"observedGeneration"`
+	Phase              string          `json:"phase"`
+	Message            string          `json:"message"`
+	URL                string          `json:"url"`
+	Current            *Spec           `json:"current"`
+	Previous           *Spec           `json:"previous"`
 }
 
 func ValidName(name string) bool {

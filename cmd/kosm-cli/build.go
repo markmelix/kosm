@@ -2,17 +2,16 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/markmelix/kosm/internal/api"
-	"github.com/markmelix/kosm/internal/buildcontext"
 )
 
 var (
@@ -36,32 +35,13 @@ func (c cli) printBuiltImage(ctx context.Context, output, progress io.Writer) er
 }
 
 func (c cli) remoteBuild(ctx context.Context, progress io.Writer) (string, error) {
-	err := checkDockerfile()
-	if err != nil {
-		return "", err
-	}
-
-	source, err := prepareBuildArchive()
-	if err != nil {
-		return "", err
-	}
-
-	defer func() { _ = os.Remove(source.Name()) }()
-	defer func() { _ = source.Close() }()
-
 	buildCtx, cancel := context.WithTimeout(ctx, remoteBuildTimeout)
 	defer cancel()
 
 	name := c.manifest.Service.Name
 	_, _ = fmt.Fprintf(progress, "Building %s remotely\n", name)
 
-	body, err := c.remote.request(
-		buildCtx,
-		http.MethodPost,
-		"/v1/builds/"+name,
-		"application/x-tar",
-		source,
-	)
+	body, err := c.gitRequest(buildCtx, "/v1/builds/"+name)
 	if err != nil {
 		return "", err
 	}
@@ -71,38 +51,35 @@ func (c cli) remoteBuild(ctx context.Context, progress io.Writer) (string, error
 	return readBuildStream(body, progress, name)
 }
 
-func prepareBuildArchive() (*os.File, error) {
-	source, err := os.CreateTemp("", "kosm-context-*.tar")
+func (c cli) gitRequest(ctx context.Context, path string) (io.ReadCloser, error) {
+	payload, err := json.Marshal(c.source)
 	if err != nil {
-		return nil, fmt.Errorf("create build context: %w", err)
+		return nil, fmt.Errorf("encode Git source: %w", err)
 	}
 
-	err = writeBuildArchive(source)
-	if err != nil {
-		_ = source.Close()
-		_ = os.Remove(source.Name())
-
-		return nil, err
-	}
-
-	return source, nil
-}
-
-func writeBuildArchive(source *os.File) error {
-	err := buildcontext.Write(source, ".")
-	if err != nil {
-		return fmt.Errorf("archive build context: %w", err)
-	}
-
-	_, err = source.Seek(0, io.SeekStart)
-	if err != nil {
-		return fmt.Errorf("rewind build context: %w", err)
-	}
-
-	return nil
+	return c.remote.request(
+		ctx,
+		http.MethodPost,
+		path,
+		"application/json",
+		bytes.NewReader(payload),
+	)
 }
 
 func readBuildStream(input io.Reader, progress io.Writer, name string) (string, error) {
+	event, err := readBuildResult(input, progress)
+	if err != nil {
+		return "", err
+	}
+
+	if event.Type != api.BuildImage {
+		return "", errBuildEvent
+	}
+
+	return validateBuiltImage(event.Value, name)
+}
+
+func readBuildResult(input io.Reader, progress io.Writer) (api.BuildEvent, error) {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(nil, api.MaxBuildEventSize)
 
@@ -111,27 +88,27 @@ func readBuildStream(input io.Reader, progress io.Writer, name string) (string, 
 
 		err := json.Unmarshal(scanner.Bytes(), &event)
 		if err != nil {
-			return "", fmt.Errorf("decode build event: %w", err)
+			return api.BuildEvent{}, fmt.Errorf("decode build event: %w", err)
 		}
 
 		switch event.Type {
 		case api.BuildLog:
 			_, _ = io.WriteString(progress, event.Value)
-		case api.BuildImage:
-			return validateBuiltImage(event.Value, name)
+		case api.BuildImage, api.BuildRelease:
+			return event, nil
 		case api.BuildError:
-			return "", fmt.Errorf("%w: %s", errBuildRejected, event.Value)
+			return api.BuildEvent{}, fmt.Errorf("%w: %s", errBuildRejected, event.Value)
 		default:
-			return "", errBuildEvent
+			return api.BuildEvent{}, errBuildEvent
 		}
 	}
 
 	err := scanner.Err()
 	if err != nil {
-		return "", fmt.Errorf("read build stream: %w", err)
+		return api.BuildEvent{}, fmt.Errorf("read build stream: %w", err)
 	}
 
-	return "", errBuildInterrupted
+	return api.BuildEvent{}, errBuildInterrupted
 }
 
 func validateBuiltImage(image, name string) (string, error) {

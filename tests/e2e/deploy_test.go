@@ -4,7 +4,6 @@ package e2e_test
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"flag"
 	"io"
@@ -31,36 +30,27 @@ func TestDeploy(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
-	write(t, "kosm.toml", `version = 1
-[service]
-name = "hello"
-port = 8080
-`)
-
+	first, second := openFixture(t)
 	browserURL := recordBrowserLaunch(t)
 	login(t, browserURL)
 	checkSessionRefresh(t)
 	const address = "http://hello.apps.kosm.test"
-	marker := rand.Text()
-	writeBuildSource(t, marker)
 
-	image := buildOnly(t)
+	image := buildOnly(t, first)
 	checkServiceMissing(t)
-	removeBuildSource(t)
-	checkDeployOutput(t, address, "deploy", "-i", image, "--timeout=2m")
-	checkResponse(t, address, marker)
-	checkDeployStatus(t, address, image)
+	checkDirtyCheckout(t, second)
+	checkUnpushedCommit(t, second)
+	checkDeployOutput(t, address, "deploy", "--commit", first, "--timeout=2m")
+	checkResponse(t, address, "First release")
+	checkDeployStatus(t, address, image, first)
 	checkServiceList(t, address)
-	checkFailedBuildKeepsRelease(t, address, image)
 
-	marker = rand.Text()
-	writeBuildSource(t, marker)
-	output := checkDeployOutput(t, address, "deploy", "--timeout=2m")
-	if !strings.Contains(output, "load build definition") ||
-		!strings.Contains(output, "Built image: ") {
-		t.Fatalf("deploy output lacks build progress or the built reference: %s", output)
-	}
-	checkResponse(t, address, marker)
+	checkDeployOutput(t, address, "deploy", "--timeout=2m")
+	checkResponse(t, address, "Second release")
+
+	checkDeployOutput(t, address, "rollback", "--commit", first, "--timeout=2m")
+	checkResponse(t, address, "First release")
+	checkDeployStatus(t, address, image, first)
 
 	kosm(t, "destroy")
 	waitForRemoval(t, address)
@@ -161,19 +151,52 @@ func readSessionFile(t *testing.T, path string) map[string]json.RawMessage {
 	return current
 }
 
-func writeBuildSource(t *testing.T, marker string) {
+func checkDirtyCheckout(t *testing.T, commit string) {
 	t.Helper()
 
-	write(t, "Dockerfile", `FROM busybox:1.37.0
-COPY --chown=65532:65532 index.html /www/index.html
-USER 65532:65532
-CMD ["httpd", "-f", "-p", "8080", "-h", "/www"]
-`)
-	write(t, "index.html", marker)
+	write(t, "index.html", "uncommitted")
+	rejectDeploy(t, "commit or remove local changes")
+	git(t, "reset", "--hard", commit)
 }
 
-func buildOnly(t *testing.T) string {
+func checkUnpushedCommit(t *testing.T, commit string) {
 	t.Helper()
+
+	git(t, "-c", "user.name=Kosm Test", "-c", "user.email=kosm@example.test",
+		"commit", "--allow-empty", "-m", "Unpushed fixture")
+	rejectDeploy(t, "commit is not reachable")
+	git(t, "reset", "--hard", commit)
+}
+
+func rejectDeploy(t *testing.T, message string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "deploy", "--timeout=2m")
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), message) {
+		t.Fatalf("expected deploy rejection containing %q: %v: %s", message, err, output)
+	}
+}
+
+func git(t *testing.T, args ...string) string {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "git")
+	cmd.Args = append(cmd.Args, args...)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, output)
+	}
+
+	return strings.TrimSpace(string(output))
+}
+
+func buildOnly(t *testing.T, commit string) string {
+	t.Helper()
+	head := git(t, "rev-parse", "HEAD")
+	git(t, "reset", "--hard", commit)
+	defer git(t, "reset", "--hard", head)
+
 	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "build")
 	var progress strings.Builder
 	cmd.Stderr = &progress
@@ -206,27 +229,6 @@ func checkServiceMissing(t *testing.T) {
 	}
 }
 
-func removeBuildSource(t *testing.T) {
-	t.Helper()
-	for _, name := range []string{"Dockerfile", "index.html"} {
-		if err := os.Remove(name); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func checkFailedBuildKeepsRelease(t *testing.T, address, image string) {
-	t.Helper()
-	write(t, "Dockerfile", "FROM busybox:1.37.0\nRUN echo intentional-build-failure >&2; exit 9\n")
-	cmd := exec.CommandContext(t.Context(), "/tmp/kosm", "deploy", "--timeout=2m")
-	output, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(output), "intentional-build-failure") {
-		t.Fatalf("expected deploy to fail with the build logs: %v: %s", err, output)
-	}
-
-	checkDeployStatus(t, address, image)
-}
-
 func checkDeployOutput(t *testing.T, address string, args ...string) string {
 	t.Helper()
 	output := kosm(t, args...)
@@ -238,11 +240,11 @@ func checkDeployOutput(t *testing.T, address string, args ...string) string {
 	return output
 }
 
-func checkDeployStatus(t *testing.T, address, image string) {
+func checkDeployStatus(t *testing.T, address, image, commit string) {
 	t.Helper()
 	status := kosm(t, "status")
 	if !strings.Contains(status, "hello: Ready") || !strings.Contains(status, "Image: "+image) ||
-		!strings.Contains(status, address) {
+		!strings.Contains(status, address) || !strings.Contains(status, "@"+commit) {
 		t.Fatalf("unexpected status: %s", status)
 	}
 }

@@ -278,6 +278,13 @@ func (s server) applyDomainAware(
 		return
 	}
 
+	if release.Source.Repository != "" && current.Spec.Source.Repository != "" &&
+		release.Source.Repository != current.Spec.Source.Repository {
+		http.Error(response, "Service belongs to a different repository", http.StatusConflict)
+
+		return
+	}
+
 	err = s.prepareReleaseDomain(ctx, request, &release, current)
 	if err != nil {
 		domainError(response, err)

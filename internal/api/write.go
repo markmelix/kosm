@@ -59,13 +59,16 @@ type ReleasePatch struct {
 }
 
 type ReleaseSpecPatch struct {
-	DomainRetirement DomainRetirement `json:"domainRetirement,omitzero"`
-	Image            string           `json:"image"`
-	Port             int              `json:"port"`
-	Domain           *string          `json:"domain"`
-	Postgres         *string          `json:"postgres"`
-	Retention        *string          `json:"retention"`
-	PostgresPaused   bool             `json:"postgresPaused"`
+	PrivateSource    bool                `json:"privateSource"`
+	Source           *releaseSourcePatch `json:"source"`
+	Actor            *string             `json:"actor"`
+	DomainRetirement DomainRetirement    `json:"domainRetirement,omitzero"`
+	Image            string              `json:"image"`
+	Port             int                 `json:"port"`
+	Domain           *string             `json:"domain"`
+	Postgres         *string             `json:"postgres"`
+	Retention        *string             `json:"retention"`
+	PostgresPaused   bool                `json:"postgresPaused"`
 }
 
 func NewReleasePatch(version string, spec Spec) ReleasePatch {
@@ -73,6 +76,9 @@ func NewReleasePatch(version string, spec Spec) ReleasePatch {
 		Metadata: VersionPrecondition{ResourceVersion: version},
 		Spec: ReleaseSpecPatch{
 			DomainRetirement: spec.DomainRetirement,
+			Source:           releaseSource(spec.Source),
+			PrivateSource:    spec.PrivateSource,
+			Actor:            optionalString(spec.Actor),
 			Image:            spec.Image,
 			Port:             spec.Port,
 			Domain:           optionalString(spec.Domain),
@@ -89,4 +95,20 @@ func optionalString(value string) *string {
 	}
 
 	return &value
+}
+
+type releaseSourcePatch struct {
+	Repository string `json:"repository"`
+	Commit     string `json:"commit"`
+	Directory  string `json:"directory"`
+}
+
+func releaseSource(source GitSource) *releaseSourcePatch {
+	if source == (GitSource{}) {
+		return nil
+	}
+
+	return &releaseSourcePatch{
+		Repository: source.Repository, Commit: source.Commit, Directory: source.Directory,
+	}
 }
