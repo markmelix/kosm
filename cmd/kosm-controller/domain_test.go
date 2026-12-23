@@ -56,13 +56,13 @@ func TestDomainSwitchRetiresOldRouteAfterCertificate(t *testing.T) {
 	}
 	var status api.Status
 
-	phase, _ := platform.customDomainState(service, &status, base)
+	phase, _ := platform.domainState(service, &status, base, "")
 	if phase != phaseProgressing || len(stub.deleted) != 0 {
 		t.Fatal("old resources must remain until the new certificate is ready")
 	}
 
 	stub.certificateReady = true
-	phase, _ = platform.customDomainState(service, &status, base)
+	phase, _ = platform.domainState(service, &status, base, "")
 	domainPath := "/apis/" + api.Version + base + "/" + api.DomainResource
 	expected := []string{
 		"/apis/networking.k8s.io/v1" + base + "/ingresses/hello-12345678-domain",
@@ -75,8 +75,34 @@ func TestDomainSwitchRetiresOldRouteAfterCertificate(t *testing.T) {
 			phase, status.RetiredDomainUID, stub.deleted)
 	}
 
-	platform.customDomainState(service, &status, base)
+	platform.domainState(service, &status, base, "")
 	if !slices.Equal(stub.deleted, expected) {
 		t.Fatal("a completed retirement must not delete resources again")
+	}
+}
+
+func TestDomainRemovalRetiresOldRouteWithoutCustomCertificate(t *testing.T) {
+	t.Parallel()
+
+	const base = "/namespaces/kosm-test"
+	var stub domainClientStub
+	var platform controller
+	platform.client = &stub
+
+	var service api.Service
+	service.Metadata.Name = "hello"
+	service.Metadata.UID = "12345678"
+	service.Spec.DomainRetirement = api.DomainRetirement{
+		Domain: "old.example", BindingUID: "old-binding", Route: "hello-12345678-domain",
+	}
+	var status api.Status
+
+	phase, _ := platform.domainState(service, &status, base, "")
+	if phase != phaseReady || status.RetiredDomainUID != "old-binding" {
+		t.Fatalf(
+			"expected completed retirement, got phase=%s status=%s",
+			phase,
+			status.RetiredDomainUID,
+		)
 	}
 }

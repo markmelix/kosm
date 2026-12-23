@@ -123,8 +123,8 @@ func (c controller) applyWorkload(
 	}
 
 	phase, message = c.endpointState(name, base)
-	if phase == phaseReady && service.Spec.Domain != "" {
-		return c.customDomainState(service, status, base)
+	if phase == phaseReady {
+		return c.domainState(service, status, base, message)
 	}
 
 	return phase, message

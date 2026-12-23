@@ -12,7 +12,8 @@ The binding survives service deletion. An existing domain can be replaced by
 setting the new domain in the manifest and deploying. The current binding owner
 must verify the new domain. Kosm keeps the previous route while the new
 certificate is issued, then removes the previous route and DNS binding.
-Rollbacks keep the current domain. Contact the platform operator to transfer
+Remove the domain field and redeploy to retire the custom address and keep
+the generated Kosm URL. Rollbacks keep the current domain. Contact the platform operator to transfer
 a binding to another identity.
 The default Kosm URL remains routed. The attached domain is the primary
 URL reported by status and deploy.
