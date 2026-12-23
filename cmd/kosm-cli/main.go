@@ -236,9 +236,22 @@ func printStatus(service api.Service) {
 		)
 	}
 
+	if service.Spec.Actor != "" {
+		_, _ = fmt.Fprintf(os.Stdout, "Deployed by: %s\n", releaseSubject(service.Spec.Actor))
+	}
+
 	if service.Metadata.Generation == service.Status.ObservedGeneration {
 		_, _ = fmt.Fprintf(os.Stdout, "%s\n%s\n", service.Status.Message, service.Status.URL)
 	}
+}
+
+func releaseSubject(actor string) string {
+	_, subject, found := strings.Cut(actor, "\n")
+	if found {
+		return subject
+	}
+
+	return actor
 }
 
 func (c cli) streamLogs(ctx context.Context) error {

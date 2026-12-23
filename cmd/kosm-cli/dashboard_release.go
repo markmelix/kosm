@@ -101,13 +101,21 @@ func (view *dashboardReleaseView) confirmRollback(
 }
 
 func (view *dashboardReleaseView) view(width, height int) string {
-	const footerRows = 5
+	const footerRows = 7
 
 	rows := []string{"Releases for " + view.name}
 	if view.loading {
 		rows = append(rows, "Loading releases…")
 	} else {
 		rows = append(rows, view.releaseRows(max(1, height-footerRows))...)
+	}
+
+	if !view.loading && len(view.service.Status.History) > 0 {
+		selected := view.service.Status.History[view.selected]
+		rows = append(rows, selected.Spec.Source.Repository+"@"+selected.Spec.Source.Commit)
+		if selected.Spec.Actor != "" {
+			rows = append(rows, "Deployed by: "+releaseSubject(selected.Spec.Actor))
+		}
 	}
 
 	if view.message != "" {

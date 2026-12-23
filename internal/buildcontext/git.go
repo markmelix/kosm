@@ -54,8 +54,12 @@ func extractRepositoryFiles(root string, archive *tar.Reader) error {
 			return errTooManyFiles
 		}
 
+		if header.Typeflag == tar.TypeXGlobalHeader {
+			continue
+		}
+
 		top, name, _ := strings.Cut(header.Name, "/")
-		if count == 0 {
+		if prefix == "" {
 			prefix = top
 		}
 

@@ -226,8 +226,11 @@ func (g *githubSource) repositoryAccessMessage() string {
 		return errRepositoryAccess.Error()
 	}
 
-	return errRepositoryAccess.Error() + ". Install: https://github.com/apps/" +
-		url.PathEscape(g.appSlug) + "/installations/new"
+	var install url.URL
+	install.Scheme, install.Host = "https", "github.com"
+	install.Path = "/apps/" + g.appSlug + "/installations/new"
+
+	return errRepositoryAccess.Error() + ". Install: " + install.String()
 }
 
 func (g *githubSource) canDeploy(repository, actor string, requiresPrivate bool) bool {
