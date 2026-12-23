@@ -310,7 +310,7 @@ func (s server) prepareReleaseDomain(
 	ctx context.Context, request *http.Request, release *api.ReleaseRequest, current api.Service,
 ) error {
 	release.DomainRetirement = current.Spec.DomainRetirement
-	if release.Domain == "" {
+	if request.Method == http.MethodPost {
 		release.Domain = current.Spec.Domain
 	}
 

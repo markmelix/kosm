@@ -9,12 +9,15 @@ import (
 	"github.com/markmelix/kosm/internal/kube"
 )
 
-func (c controller) customDomainState(
+func (c controller) domainState(
 	service api.Service,
 	status *api.Status,
-	base string,
+	base, message string,
 ) (string, string) {
-	phase, message := c.certificateState(service.DomainRoute()+"-tls", base)
+	phase := phaseReady
+	if service.Spec.Domain != "" {
+		phase, message = c.certificateState(service.DomainRoute()+"-tls", base)
+	}
 	retired := service.Spec.DomainRetirement
 	if phase != phaseReady || retired.BindingUID == status.RetiredDomainUID {
 		return phase, message
