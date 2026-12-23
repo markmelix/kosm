@@ -9,7 +9,7 @@ spec:
       hostnames: [api.kosm.test, hello.apps.kosm.test]
   containers:
     - name: client
-      image: busybox:1.37.0
+      image: alpine/git:v2.49.1
       command: [sleep, "1200"]
       securityContext:
         runAsUser: 65532
@@ -21,6 +21,8 @@ spec:
           value: https://api.kosm.test
         - name: SSL_CERT_FILE
           value: /ca/ca.crt
+        - name: GIT_SSL_CAINFO
+          value: /etc/ssl/certs/ca-certificates.crt
         - name: HOME
           value: /tmp
         - name: TEST_PASSWORD

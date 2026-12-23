@@ -18,13 +18,12 @@ const (
 )
 
 var (
-	errNoRollback     = errors.New("no successful release to roll back to")
 	errReleaseChanged = errors.New("service changed while waiting for this release")
 	errRolloutFailed  = errors.New("Failed")
 	errEndpointStatus = errors.New("unexpected endpoint status")
 )
 
-func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) error {
+func (c cli) deploy(ctx context.Context, timeout time.Duration) error {
 	if c.manifest.Service.Domain != "" {
 		err := c.prepareDomain(ctx, timeout)
 		if err != nil {
@@ -32,64 +31,44 @@ func (c cli) deploy(ctx context.Context, image string, timeout time.Duration) er
 		}
 	}
 
-	if image == "" {
-		built, err := c.remoteBuild(ctx, os.Stderr)
-		if err != nil {
-			return err
-		}
+	_, _ = fmt.Fprintf(os.Stderr, "Deploying %s from %s@%s\n",
+		c.manifest.Service.Name, c.source.Repository, c.source.Commit)
+	buildCtx, cancel := context.WithTimeout(ctx, remoteBuildTimeout)
+	defer cancel()
 
-		image = built
-		_, _ = fmt.Fprintf(os.Stderr, "Built image: %s\n", image)
-	}
-
-	service, err := c.applyRelease(ctx, c.release(image))
+	body, err := c.gitRequest(buildCtx, c.remotePath()+"/deploy")
 	if err != nil {
 		return err
 	}
 
-	return c.wait(ctx, service, timeout)
-}
+	defer func() { _ = body.Close() }()
 
-func (c cli) release(image string) api.ReleaseRequest {
-	return api.ReleaseRequest{
-		ResourceVersion: "",
-		Spec: api.Spec{
-			DomainRetirement: api.DomainRetirement{},
-			Domain:           c.manifest.Service.Domain,
-			PostgresPaused:   false,
-			Postgres:         c.manifest.Postgres.Cluster,
-			Retention:        c.manifest.Postgres.Retention,
-			Image:            image,
-			Port:             c.manifest.Service.Port,
-		},
-	}
-}
-
-func (c cli) applyRelease(ctx context.Context, release api.ReleaseRequest) (api.Service, error) {
-	requestCtx, cancel := context.WithTimeout(ctx, serviceRequestTimeout)
-	defer cancel()
-
-	var service api.Service
-	err := c.remote.json(requestCtx, http.MethodPut, c.remotePath(), release, &service)
-
-	return service, err
-}
-
-func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Duration) error {
-	target := service.Status.Current
-	if target != nil && *target == service.Spec {
-		target = service.Status.Previous
+	event, err := readBuildResult(body, os.Stderr)
+	if err != nil {
+		return err
 	}
 
-	if target == nil {
-		return errNoRollback
+	if event.Type != api.BuildRelease || event.Service == nil {
+		return errBuildEvent
 	}
 
-	release := api.ReleaseRequest{
-		Spec:            rollbackSpec(*target, service.Spec),
+	_, _ = fmt.Fprintf(os.Stderr, "Release image: %s\n", event.Service.Spec.Image)
+
+	return c.wait(ctx, *event.Service, timeout)
+}
+
+func (c cli) rollback(
+	ctx context.Context,
+	service api.Service,
+	commit string,
+	timeout time.Duration,
+) error {
+	options := api.RollbackRequest{
+		ReleaseID:       0,
+		Commit:          commit,
 		ResourceVersion: service.Metadata.ResourceVersion,
 	}
-	applied, err := c.applyRelease(ctx, release)
+	applied, err := requestRollback(ctx, c.remote, service.Metadata.Name, options)
 	if err != nil {
 		return err
 	}
@@ -97,15 +76,25 @@ func (c cli) rollback(ctx context.Context, service api.Service, timeout time.Dur
 	return c.wait(ctx, applied, timeout)
 }
 
-func rollbackSpec(target, current api.Spec) api.Spec {
-	rollback := target
-	rollback.Domain = current.Domain
-	rollback.PostgresPaused = rollback.PostgresPaused ||
-		(target.Postgres == "" && current.Postgres != "")
-	rollback.Postgres = current.Postgres
-	rollback.Retention = current.Retention
+func requestRollback(
+	ctx context.Context,
+	remote remoteClient,
+	name string,
+	options api.RollbackRequest,
+) (api.Service, error) {
+	request, cancel := context.WithTimeout(ctx, serviceRequestTimeout)
+	defer cancel()
 
-	return rollback
+	var service api.Service
+	err := remote.json(
+		request,
+		http.MethodPost,
+		api.ServicesPath+"/"+name+"/rollback",
+		options,
+		&service,
+	)
+
+	return service, err
 }
 
 func (c cli) wait(ctx context.Context, target api.Service, timeout time.Duration) error {

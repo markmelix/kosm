@@ -39,13 +39,13 @@ func TestBuildStreamRequiresImage(t *testing.T) {
 	}
 }
 
-func TestDeployImageFlags(t *testing.T) {
+func TestDeployCommitFlags(t *testing.T) {
 	t.Parallel()
 
-	for _, flag := range []string{"-i", "--image"} {
-		options, err := parseOptions(deployCommand, []string{flag, "image"})
-		if err != nil || options.image != "image" {
-			t.Fatalf("%s gave image=%q err=%v", flag, options.image, err)
+	for _, flag := range []string{"--commit"} {
+		options, err := parseOptions(deployCommand, []string{flag, "commit"})
+		if err != nil || options.commit != "commit" {
+			t.Fatalf("%s gave commit=%q err=%v", flag, options.commit, err)
 		}
 	}
 }

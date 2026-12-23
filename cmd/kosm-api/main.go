@@ -23,6 +23,7 @@ var errConfiguration = errors.New(
 )
 
 type server struct {
+	github    githubSource
 	clusters  []string
 	domainNS  []string
 	client    *kube.Client
@@ -49,6 +50,7 @@ func main() {
 func serverFromEnv() server {
 	return server{
 		client:   nil,
+		github:   githubSource{},
 		provider: nil,
 		verifier: nil,
 		domainNS: strings.Fields(os.Getenv("KOSM_DOMAIN_NAMESERVERS")),
@@ -80,8 +82,8 @@ func (s server) routes() *http.ServeMux {
 	routes.HandleFunc("PUT /v1/services/{name}/domain", s.authorize(s.prepareDomain))
 	routes.HandleFunc("GET "+api.ServicesPath, s.authorize(s.list))
 	routes.HandleFunc("GET /v1/services/{name}", s.authorize(s.get))
-	routes.HandleFunc("PUT /v1/services/{name}", s.authorize(s.put))
-	routes.HandleFunc("POST /v1/services/{name}/build", s.authorize(s.build))
+	routes.HandleFunc("POST /v1/services/{name}/deploy", s.authorize(s.deployGit))
+	routes.HandleFunc("POST /v1/services/{name}/rollback", s.authorize(s.rollbackRelease))
 	routes.HandleFunc("POST /v1/builds/{name}", s.authorize(s.buildArtifact))
 	routes.HandleFunc("DELETE /v1/services/{name}", s.authorize(s.destroy))
 	routes.HandleFunc("GET /v1/services/{name}/logs", s.authorize(s.logs))
@@ -104,6 +106,11 @@ func (s *server) configure() error {
 	}
 
 	var err error
+	s.github, err = configureGitHub()
+	if err != nil {
+		return err
+	}
+
 	s.client, err = kube.InCluster()
 	if err != nil {
 		return err

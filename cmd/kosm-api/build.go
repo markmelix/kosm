@@ -13,11 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"time"
 
 	"github.com/markmelix/kosm/internal/api"
-	"github.com/markmelix/kosm/internal/buildcontext"
 )
 
 const buildFailure = "Remote build failed. Ask the platform operator to check the builder"
@@ -29,67 +26,17 @@ type buildStream struct {
 	response *http.ResponseController
 }
 
-func (s server) build(w http.ResponseWriter, r *http.Request) {
-	port, err := strconv.Atoi(r.URL.Query().Get("port"))
-	if err != nil || port < 1 || port > 65535 {
-		http.Error(w, "Invalid service port", http.StatusBadRequest)
-
-		return
-	}
-
-	spec := api.Spec{
-		DomainRetirement: api.DomainRetirement{},
-		Domain:           "",
-		PostgresPaused:   false,
-		Image:            "",
-		Port:             port,
-		Postgres:         r.URL.Query().Get("postgres"),
-		Retention:        r.URL.Query().Get("retention"),
-	}
-	if !s.allowed(spec) {
-		http.Error(w, "Invalid or unavailable PostgreSQL target", http.StatusBadRequest)
-
-		return
-	}
-
-	s.withBuildContext(w, r, func(ctx context.Context, dir string) {
-		image, err := s.buildImage(ctx, dir, r.PathValue("name"), io.Discard)
-		if err != nil {
-			log.Printf("Build for %s: %v", r.PathValue("name"), err)
-			http.Error(w, buildFailure, http.StatusBadGateway)
-
-			return
-		}
-
-		spec.Image = image
-		s.apply(w, r, api.ReleaseRequest{Spec: spec, ResourceVersion: ""})
-	})
-}
-
-func (s server) buildArtifact(w http.ResponseWriter, r *http.Request) {
-	s.withBuildContext(w, r, func(ctx context.Context, dir string) {
-		s.streamArtifact(ctx, w, dir, r.PathValue("name"))
-	})
-}
-
-func (s server) streamArtifact(
-	ctx context.Context,
+func streamArtifact(
 	response http.ResponseWriter,
-	dir, name string,
+	name string,
+	build func(io.Writer) (string, error),
 ) {
-	response.Header().Set("Content-Type", api.BuildStreamType)
-	response.Header().Set("Cache-Control", "no-store")
-	stream := buildStream{
-		encoder:  json.NewEncoder(response),
-		response: http.NewResponseController(response),
-	}
-
-	err := stream.response.Flush()
+	stream, err := startBuildStream(response)
 	if err != nil {
 		return
 	}
 
-	image, err := s.buildImage(ctx, dir, name, &stream)
+	image, err := build(stream)
 	if err != nil {
 		log.Printf("Build for %s: %v", name, err)
 		_ = stream.send(api.BuildError, buildFailure)
@@ -100,69 +47,20 @@ func (s server) streamArtifact(
 	_ = stream.send(api.BuildImage, image)
 }
 
-func (s server) withBuildContext(
-	response http.ResponseWriter,
-	request *http.Request,
-	build func(context.Context, string),
-) {
-	const buildTimeout = 10 * time.Minute
-
-	select {
-	case s.builds <- struct{}{}:
-		defer func() { <-s.builds }()
-	default:
-		http.Error(
-			response,
-			"A build is already running. Retry shortly",
-			http.StatusTooManyRequests,
-		)
-
-		return
+func startBuildStream(response http.ResponseWriter) (*buildStream, error) {
+	response.Header().Set("Content-Type", api.BuildStreamType)
+	response.Header().Set("Cache-Control", "no-store")
+	stream := buildStream{
+		encoder:  json.NewEncoder(response),
+		response: http.NewResponseController(response),
 	}
 
-	dir, err := os.MkdirTemp("", "kosm-build-")
+	err := stream.response.Flush()
 	if err != nil {
-		log.Print(err)
-		http.Error(response, "Build storage is unavailable", http.StatusInternalServerError)
-
-		return
+		return nil, fmt.Errorf("start build stream: %w", err)
 	}
 
-	defer func() { _ = os.RemoveAll(dir) }()
-
-	ctx, cancel := context.WithTimeout(request.Context(), buildTimeout)
-	defer cancel()
-
-	if receiveBuildContext(response, request, filepath.Join(dir, "context")) {
-		build(ctx, dir)
-	}
-}
-
-func receiveBuildContext(response http.ResponseWriter, r *http.Request, source string) bool {
-	_ = http.NewResponseController(response).SetReadDeadline(time.Now().Add(time.Minute))
-	body := http.MaxBytesReader(response, r.Body, buildcontext.Limit)
-	err := buildcontext.Extract(source, body)
-	if err != nil {
-		http.Error(response, "Invalid or oversized build context", http.StatusBadRequest)
-
-		return false
-	}
-
-	_, err = io.Copy(io.Discard, body)
-	if err != nil {
-		http.Error(response, "Invalid or oversized build context", http.StatusBadRequest)
-
-		return false
-	}
-
-	_, err = os.Stat(filepath.Join(source, "Dockerfile"))
-	if err != nil {
-		http.Error(response, "The build context requires a Dockerfile", http.StatusBadRequest)
-
-		return false
-	}
-
-	return true
+	return &stream, nil
 }
 
 func (s server) buildImage(
@@ -261,7 +159,11 @@ func (stream *buildStream) Write(data []byte) (int, error) {
 }
 
 func (stream *buildStream) send(kind, value string) error {
-	err := stream.encoder.Encode(api.BuildEvent{Type: kind, Value: value})
+	return stream.sendEvent(api.BuildEvent{Type: kind, Value: value, Service: nil})
+}
+
+func (stream *buildStream) sendEvent(event api.BuildEvent) error {
+	err := stream.encoder.Encode(event)
 	if err != nil {
 		return fmt.Errorf("encode build event: %w", err)
 	}

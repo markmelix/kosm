@@ -12,14 +12,14 @@ func TestRollbackWithoutDatabase(t *testing.T) {
 	original.Image = "previous"
 	attempt.Postgres = "test"
 	attempt.Retention = api.Retain
-	result := rollbackSpec(original, attempt)
+	result := api.RollbackSpec(original, attempt)
 	if result.Image != original.Image || !result.PostgresPaused ||
 		result.Postgres != attempt.Postgres ||
 		result.Retention != attempt.Retention {
 		t.Fatal("rollback must bypass provisioning without losing cleanup information")
 	}
 
-	if rollbackSpec(attempt, result) != attempt {
+	if api.RollbackSpec(attempt, result) != attempt {
 		t.Fatal("expected provisioning to resume")
 	}
 }

@@ -12,6 +12,12 @@ printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UO
 export GIT_SSH_COMMAND="ssh -F /dev/null -p 443 -o Hostname=ssh.github.com -o HostKeyAlias=github.com -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$work_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=15 -i '$work_dir/key'"
 
 git clone --depth 1 --branch main git@github.com:alchemmist/homelab.git "$work_dir/homelab"
+schema="$work_dir/homelab/deploy/kosm/upstream/install/crd.yaml"
+if ! grep -Fq 'name: kosmbuilds.platform.kosm.io' "$schema"; then
+  printf '%s\n' '::notice::Kosm images were published. Promote them after Homelab installs the Git build schema and RBAC.'
+  exit 0
+fi
+
 manifest=deploy/kosm/kustomization.yaml
 python3 - "$work_dir/homelab/$manifest" <<'PY'
 import os

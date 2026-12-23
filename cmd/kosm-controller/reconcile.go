@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
+	"time"
 
 	"github.com/markmelix/kosm/internal/api"
 	"github.com/markmelix/kosm/internal/kube"
@@ -45,7 +47,35 @@ func (c controller) rolloutStatus(service api.Service, host string) api.Status {
 		status.Current = &service.Spec
 	}
 
+	recordRelease(service, &status)
+
 	return status
+}
+
+func recordRelease(service api.Service, status *api.Status) {
+	const historyLimit = 30
+
+	if service.Spec.Source.Commit == "" ||
+		(status.Phase != phaseReady && status.Phase != "Failed") {
+		return
+	}
+
+	record := api.ReleaseRecord{
+		ID: service.Metadata.Generation, Phase: status.Phase, Spec: service.Spec,
+		At: time.Now().UTC().Format(time.RFC3339),
+	}
+	history := slices.Clone(status.History)
+	if len(history) > 0 && history[0].ID == record.ID {
+		if history[0].Phase == record.Phase || history[0].Phase == phaseReady {
+			return
+		}
+
+		history[0] = record
+	} else {
+		history = append([]api.ReleaseRecord{record}, history...)
+	}
+
+	status.History = history[:min(len(history), historyLimit)]
 }
 
 func (c controller) serviceURL(host string) string {

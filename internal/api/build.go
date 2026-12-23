@@ -5,12 +5,14 @@ const (
 	BuildLogChunkSize = 16 << 10
 	MaxBuildEventSize = 128 << 10
 
-	BuildLog   = "log"
-	BuildImage = "image"
-	BuildError = "error"
+	BuildLog     = "log"
+	BuildImage   = "image"
+	BuildError   = "error"
+	BuildRelease = "release"
 )
 
 type BuildEvent struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
+	Service *Service `json:"service,omitempty"`
+	Type    string   `json:"type"`
+	Value   string   `json:"value"`
 }

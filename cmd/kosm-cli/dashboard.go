@@ -18,7 +18,10 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
-const dashboardRefreshInterval = 5 * time.Second
+const (
+	dashboardRefreshInterval = 5 * time.Second
+	escapeKey                = "esc"
+)
 
 var (
 	errDashboardTerminal = errors.New("kosm dash requires an interactive terminal")
@@ -26,6 +29,9 @@ var (
 )
 
 type dashboard struct {
+	loadHistory  func(string) tea.Cmd
+	rollback     func(string, api.RollbackRequest) tea.Cmd
+	release      dashboardReleaseView
 	fetch        tea.Cmd
 	open         func(string) tea.Cmd
 	services     []api.ServiceSummary
@@ -53,6 +59,10 @@ func runDashboard(ctx context.Context, remote remoteClient) error {
 	}
 
 	var model dashboard
+	model.loadHistory = func(name string) tea.Cmd { return loadDashboardHistory(ctx, remote, name) }
+	model.rollback = func(name string, options api.RollbackRequest) tea.Cmd {
+		return submitDashboardRollback(ctx, remote, name, options)
+	}
 	model.fetch = func() tea.Msg { return fetchDashboardServices(ctx, remote) }
 	model.open = func(address string) tea.Cmd {
 		return func() tea.Msg { return openDashboardURL(ctx, address) }
@@ -90,9 +100,17 @@ func (d *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		)
 	case dashboardRefresh:
 		return d, d.fetch
+	case dashboardHistory:
+		d.release.receiveHistory(message)
+	case dashboardRollback:
+		d.release.receiveRollback(message)
 	case dashboardBrowser:
 		d.browserErr = message.err
 	case tea.KeyMsg:
+		if d.release.name != "" && message.String() != "ctrl+c" && message.String() != "q" {
+			return d, d.release.key(message.String(), d.loadHistory, d.rollback)
+		}
+
 		return d, d.key(message)
 	}
 
@@ -106,13 +124,17 @@ func (d *dashboard) View() string {
 		return ""
 	}
 
+	if d.release.name != "" {
+		return d.release.view(d.width, d.height)
+	}
+
 	rows := d.serviceRows(d.height - reservedRows)
 	lines := append([]string{"Kosm services"}, rows...)
 	if d.browserErr != nil {
 		lines = append(lines, d.browserErr.Error())
 	}
 
-	lines = append(lines, "↑/↓ Select  Enter Open  q Quit")
+	lines = append(lines, "↑/↓ Select  Enter Open  h Releases  q Quit")
 	for index, line := range lines {
 		lines[index] = dashboardText(line, d.width)
 	}
@@ -141,12 +163,21 @@ func (d *dashboard) setServices(result dashboardServices) {
 
 func (d *dashboard) key(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
-	case "q", "esc", "ctrl+c":
+	case "q", escapeKey, "ctrl+c":
 		return tea.Quit
 	case "up", "k":
 		d.selectRow(d.selected - 1)
 	case "down", "j":
 		d.selectRow(d.selected + 1)
+	case "h":
+		if len(d.services) > 0 {
+			d.release = dashboardReleaseView{
+				name: d.services[d.selected].Name, loading: true,
+				service: api.Service{}, selected: 0, confirm: false, applying: false, message: "",
+			}
+
+			return d.loadHistory(d.release.name)
+		}
 	case "enter":
 		if len(d.services) > 0 {
 			return d.openSelected()

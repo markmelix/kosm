@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/markmelix/kosm/internal/api"
-	"github.com/markmelix/kosm/internal/buildcontext"
 )
 
 func TestBuildArtifact(t *testing.T) {
@@ -26,16 +24,16 @@ func TestBuildArtifact(t *testing.T) {
 	platform.registry = "registry.example/kosm"
 	platform.builds = make(chan struct{}, 1)
 
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodPost,
-		"/v1/builds/demo",
-		testBuildArchive(t),
-	)
-	request.SetPathValue("name", "demo")
-	response := httptest.NewRecorder()
+	dir := t.TempDir()
+	err := os.Mkdir(filepath.Join(dir, "context"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	platform.buildArtifact(response, request)
+	response := httptest.NewRecorder()
+	streamArtifact(response, "demo", func(output io.Writer) (string, error) {
+		return platform.buildImage(t.Context(), dir, "demo", output)
+	})
 
 	if response.Code != http.StatusOK ||
 		response.Header().Get("Content-Type") != api.BuildStreamType {
@@ -49,29 +47,19 @@ func TestBuildArtifact(t *testing.T) {
 	}
 }
 
-func TestPutRejectsInvalidImage(t *testing.T) {
+func TestGitBuildRejectsUploadedContext(t *testing.T) {
 	t.Parallel()
 
 	var platform server
-	platform.registry = "registry.example/kosm"
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/builds/demo",
+		strings.NewReader("uncommitted source"))
+	request.SetPathValue("name", "demo")
+	response := httptest.NewRecorder()
 
-	for _, image := range []string{
-		"registry.example/kosm/demo:latest",
-		"registry.example/kosm/other@sha256:" + strings.Repeat("a", 64),
-	} {
-		request := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodPut, "/v1/services/demo",
-			strings.NewReader(`{"image":"`+image+`","port":8080}`),
-		)
-		request.SetPathValue("name", "demo")
-		response := httptest.NewRecorder()
+	platform.buildArtifact(response, request)
 
-		platform.put(response, request)
-
-		if response.Code != http.StatusBadRequest {
-			t.Fatalf("expected %q to be rejected, got HTTP %d", image, response.Code)
-		}
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected uploaded source to be rejected, got HTTP %d", response.Code)
 	}
 }
 
@@ -107,24 +95,6 @@ printf '%s\n' '{"containerimage.digest":"` + digest + `"}' > "$2"
 	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-func testBuildArchive(t *testing.T) io.Reader {
-	t.Helper()
-
-	source := t.TempDir()
-	err := os.WriteFile(filepath.Join(source, "Dockerfile"), []byte("FROM scratch\n"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var archive bytes.Buffer
-	err = buildcontext.Write(&archive, source)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return &archive
 }
 
 func readTestBuildEvents(t *testing.T, body io.Reader) (string, api.BuildEvent) {
