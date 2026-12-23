@@ -46,15 +46,17 @@ func (s Service) Phase() string {
 }
 
 type Spec struct {
-	Domain         string `json:"domain,omitempty"`
-	PostgresPaused bool   `json:"postgresPaused"`
-	Postgres       string `json:"postgres,omitempty"`
-	Retention      string `json:"retention,omitempty"`
-	Image          string `json:"image"`
-	Port           int    `json:"port"`
+	DomainRetirement DomainRetirement `json:"domainRetirement,omitzero"`
+	Domain           string           `json:"domain,omitempty"`
+	PostgresPaused   bool             `json:"postgresPaused"`
+	Postgres         string           `json:"postgres,omitempty"`
+	Retention        string           `json:"retention,omitempty"`
+	Image            string           `json:"image"`
+	Port             int              `json:"port"`
 }
 
 type Status struct {
+	RetiredDomainUID   string `json:"retiredDomainUid,omitempty"`
 	PostgresBound      bool   `json:"postgresBound,omitempty"`
 	PostgresReady      bool   `json:"postgresReady"`
 	PostgresTarget     string `json:"postgresTarget,omitempty"`

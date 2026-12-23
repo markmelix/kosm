@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"strings"
 )
@@ -49,4 +51,27 @@ func ValidDomain(domain string) bool {
 	}
 
 	return labels[len(labels)-1][0] >= 'a' && labels[len(labels)-1][0] <= 'z'
+}
+
+type DomainRetirement struct {
+	Domain     string `json:"domain"`
+	BindingUID string `json:"bindingUid"`
+	Route      string `json:"route"`
+}
+
+func DomainKey(kind string, values ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(values, "\x00")))
+
+	return kind + "-" + hex.EncodeToString(sum[:])
+}
+
+func (s Service) DomainRoute() string {
+	name := s.Metadata.Name + "-" + s.Metadata.UID[:8]
+	if s.Spec.DomainRetirement.BindingUID == "" {
+		return name + "-domain"
+	}
+
+	sum := sha256.Sum256([]byte(s.Spec.Domain))
+
+	return name + "-d-" + hex.EncodeToString(sum[:8])
 }

@@ -38,12 +38,13 @@ func (s server) build(w http.ResponseWriter, r *http.Request) {
 	}
 
 	spec := api.Spec{
-		Domain:         "",
-		PostgresPaused: false,
-		Image:          "",
-		Port:           port,
-		Postgres:       r.URL.Query().Get("postgres"),
-		Retention:      r.URL.Query().Get("retention"),
+		DomainRetirement: api.DomainRetirement{},
+		Domain:           "",
+		PostgresPaused:   false,
+		Image:            "",
+		Port:             port,
+		Postgres:         r.URL.Query().Get("postgres"),
+		Retention:        r.URL.Query().Get("retention"),
 	}
 	if !s.allowed(spec) {
 		http.Error(w, "Invalid or unavailable PostgreSQL target", http.StatusBadRequest)

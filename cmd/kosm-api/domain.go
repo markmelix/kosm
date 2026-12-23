@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,8 +19,9 @@ import (
 type domainSubject struct{}
 
 var (
-	errDomainConflict   = errors.New("domain is bound to another account or service")
-	errDomainUnverified = errors.New("verify and delegate the domain before deploying")
+	errDomainSwitchPending = errors.New("wait for the previous domain switch to finish")
+	errDomainConflict      = errors.New("domain is bound to another account or service")
+	errDomainUnverified    = errors.New("verify and delegate the domain before deploying")
 )
 
 func (s server) prepareDomain(response http.ResponseWriter, request *http.Request) {
@@ -54,10 +53,13 @@ func (s server) prepareDomain(response http.ResponseWriter, request *http.Reques
 		return
 	}
 
-	if err == nil && current.Spec.Domain != claim.Domain {
-		domainError(response, errDomainConflict)
+	if err == nil && current.Spec.Domain != "" {
+		err = s.checkDomain(request.Context(), request, current.Spec.Domain)
+		if err != nil {
+			domainError(response, err)
 
-		return
+			return
+		}
 	}
 
 	instructions, err := s.domainInstructions(request.Context(), claim)
@@ -83,7 +85,7 @@ func (s server) domainInstructions(
 	claim api.DomainClaim,
 ) (api.DomainInstructions, error) {
 	var instructions api.DomainInstructions
-	key := domainKey("bound", claim.Domain)
+	key := api.DomainKey("bound", claim.Domain)
 	binding, err := s.readDomain(ctx, key)
 	if err == nil {
 		if !sameDomainOwner(binding, claim) {
@@ -149,7 +151,7 @@ func (s server) domainChallenge(
 	ctx context.Context,
 	claim api.DomainClaim,
 ) (api.DomainClaim, error) {
-	key := domainKey("pending", claim.Domain, claim.Subject, claim.Service)
+	key := api.DomainKey("pending", claim.Domain, claim.Subject, claim.Service)
 	challenge, err := s.readDomain(ctx, key)
 	if !missingDomain(err) {
 		return challenge, err
@@ -169,13 +171,19 @@ func (s server) domainPath() string {
 }
 
 func (s server) readDomain(ctx context.Context, key string) (api.DomainClaim, error) {
+	record, err := s.readDomainRecord(ctx, key)
+
+	return record.Spec, err
+}
+
+func (s server) readDomainRecord(ctx context.Context, key string) (api.DomainRecord, error) {
 	var record api.DomainRecord
 	err := s.client.DoContext(ctx, http.MethodGet, s.domainPath()+"/"+key, "", nil, &record)
 	if err != nil {
-		return record.Spec, fmt.Errorf("read domain: %w", err)
+		return record, fmt.Errorf("read domain: %w", err)
 	}
 
-	return record.Spec, nil
+	return record, nil
 }
 
 func (s server) createDomain(ctx context.Context, key string, claim api.DomainClaim) error {
@@ -222,12 +230,6 @@ func (s server) publicDomains(response http.ResponseWriter, request *http.Reques
 	writeJSON(response, domains)
 }
 
-func domainKey(kind string, values ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(values, "\x00")))
-
-	return kind + "-" + hex.EncodeToString(sum[:])
-}
-
 func requestSubject(request *http.Request) string {
 	subject, _ := request.Context().Value(domainSubject{}).(string)
 
@@ -252,7 +254,7 @@ func conflictingDomain(err error) bool {
 
 func domainError(response http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errDomainConflict):
+	case errors.Is(err, errDomainConflict), errors.Is(err, errDomainSwitchPending):
 		http.Error(response, err.Error(), http.StatusConflict)
 	case errors.Is(err, errDomainUnverified):
 		http.Error(response, err.Error(), http.StatusForbidden)
@@ -276,29 +278,11 @@ func (s server) applyDomainAware(
 		return
 	}
 
-	if !create && current.Spec.Domain == "" && release.Domain != "" {
-		domainError(response, errDomainConflict)
+	err = s.prepareReleaseDomain(ctx, request, &release, current)
+	if err != nil {
+		domainError(response, err)
 
 		return
-	}
-
-	if current.Spec.Domain != "" {
-		if release.Domain != "" && release.Domain != current.Spec.Domain {
-			domainError(response, errDomainConflict)
-
-			return
-		}
-
-		release.Domain = current.Spec.Domain
-	}
-
-	if release.Domain != "" {
-		err = s.checkDomain(ctx, request, release.Domain)
-		if err != nil {
-			domainError(response, err)
-
-			return
-		}
 	}
 
 	if release.ResourceVersion != "" &&
@@ -320,6 +304,46 @@ func (s server) applyDomainAware(
 	}
 
 	writeJSON(response, service)
+}
+
+func (s server) prepareReleaseDomain(
+	ctx context.Context, request *http.Request, release *api.ReleaseRequest, current api.Service,
+) error {
+	release.DomainRetirement = current.Spec.DomainRetirement
+	if release.Domain == "" {
+		release.Domain = current.Spec.Domain
+	}
+
+	if release.Domain != "" {
+		err := s.checkDomain(ctx, request, release.Domain)
+		if err != nil {
+			return err
+		}
+	}
+
+	if current.Spec.Domain == "" || release.Domain == current.Spec.Domain {
+		return nil
+	}
+
+	if current.Spec.DomainRetirement.BindingUID != current.Status.RetiredDomainUID {
+		return errDomainSwitchPending
+	}
+
+	err := s.checkDomain(ctx, request, current.Spec.Domain)
+	if err != nil {
+		return err
+	}
+
+	binding, err := s.readDomainRecord(ctx, api.DomainKey("bound", current.Spec.Domain))
+	if err != nil {
+		return err
+	}
+
+	release.DomainRetirement = api.DomainRetirement{
+		Domain: current.Spec.Domain, BindingUID: binding.Metadata.UID, Route: current.DomainRoute(),
+	}
+
+	return nil
 }
 
 func (s server) writeDomainAwareRelease(
@@ -383,7 +407,7 @@ func (s server) checkDomain(ctx context.Context, request *http.Request, domain s
 		return errDomainUnverified
 	}
 
-	binding, err := s.readDomain(ctx, domainKey("bound", domain))
+	binding, err := s.readDomain(ctx, api.DomainKey("bound", domain))
 	if missingDomain(err) {
 		return errDomainUnverified
 	}

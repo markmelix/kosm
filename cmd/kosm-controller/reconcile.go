@@ -102,10 +102,14 @@ func (c controller) rollout(
 		}
 	}
 
-	return c.applyWorkload(service, host)
+	return c.applyWorkload(service, host, status)
 }
 
-func (c controller) applyWorkload(service api.Service, host string) (string, string) {
+func (c controller) applyWorkload(
+	service api.Service,
+	host string,
+	status *api.Status,
+) (string, string) {
 	name := service.Metadata.Name + "-" + service.Metadata.UID[:8]
 	base := "/namespaces/" + c.namespace
 	deployment, err := c.applyWorkloadResources(service, host, name, base)
@@ -120,7 +124,7 @@ func (c controller) applyWorkload(service api.Service, host string) (string, str
 
 	phase, message = c.endpointState(name, base)
 	if phase == phaseReady && service.Spec.Domain != "" {
-		return c.certificateState(name+"-domain-tls", base)
+		return c.customDomainState(service, status, base)
 	}
 
 	return phase, message
@@ -168,7 +172,10 @@ func (c controller) applyWorkloadResources(
 	if service.Spec.Domain != "" {
 		err = c.apply(
 			"/apis/networking.k8s.io/v1"+base+"/ingresses",
-			name+"-domain", service, c.customIngress(name, service.Spec.Domain), nil,
+			service.DomainRoute(),
+			service,
+			c.customIngress(name, service.DomainRoute(), service.Spec.Domain),
+			nil,
 		)
 		if err != nil {
 			return deployment, err

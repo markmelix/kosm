@@ -78,7 +78,7 @@ func TestCustomIngressUsesItsOwnCertificate(t *testing.T) {
 	platform.issuer = "letsencrypt-http01"
 	platform.wildcardCertificate = "kosm-wildcard-tls"
 
-	ingress := platform.customIngress("hello-resource", "example.org")
+	ingress := platform.customIngress("hello-resource", "hello-resource-domain", "example.org")
 	metadata, present := ingress["metadata"].(object)
 	if !present {
 		t.Fatal("ingress is missing metadata")

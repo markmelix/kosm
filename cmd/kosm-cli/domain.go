@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/markmelix/kosm/internal/api"
 )
 
@@ -36,7 +37,10 @@ func (c cli) prepareDomain(ctx context.Context, timeout time.Duration) error {
 			return nil
 		}
 
-		message := formatDomainInstructions(instructions)
+		message := formatDomainInstructions(
+			instructions,
+			term.IsTerminal(os.Stdout.Fd()) && os.Getenv("NO_COLOR") == "",
+		)
 		if message != previous {
 			_, err = fmt.Fprintln(os.Stdout, message)
 			if err != nil {
@@ -69,12 +73,18 @@ func (c cli) domainInstructions(ctx context.Context) (api.DomainInstructions, er
 	return instructions, nil
 }
 
-func formatDomainInstructions(instructions api.DomainInstructions) string {
+func formatDomainInstructions(instructions api.DomainInstructions, color bool) string {
 	if instructions.TXTName != "" {
+		name, value, kind := instructions.TXTName, instructions.TXTValue, "TXT"
+		if color {
+			name = "\x1b[38;5;141m_kosm\x1b[0m" + strings.TrimPrefix(name, "_kosm")
+			kind = "\x1b[35mTXT\x1b[0m"
+			value = "\x1b[96m" + value + "\x1b[0m"
+		}
+
 		return fmt.Sprintf(
-			"Add this TXT record at your current DNS provider. Kosm is waiting for it.\n%s  TXT  %s",
-			instructions.TXTName,
-			instructions.TXTValue,
+			"Add this TXT record at your current DNS provider. Kosm is waiting for it.\n%s  %s  %s",
+			name, kind, value,
 		)
 	}
 

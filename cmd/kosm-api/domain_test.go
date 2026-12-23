@@ -38,8 +38,8 @@ func TestDomainBindingScope(t *testing.T) {
 		t.Fatal("binding must be scoped to its requesting identity")
 	}
 
-	if domainKey("pending", owner.Domain, owner.Subject, owner.Service) ==
-		domainKey("pending", other.Domain, other.Subject, other.Service) {
+	if api.DomainKey("pending", owner.Domain, owner.Subject, owner.Service) ==
+		api.DomainKey("pending", other.Domain, other.Subject, other.Service) {
 		t.Fatal("pending challenges must have separate storage keys")
 	}
 

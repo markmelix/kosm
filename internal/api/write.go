@@ -59,24 +59,26 @@ type ReleasePatch struct {
 }
 
 type ReleaseSpecPatch struct {
-	Image          string  `json:"image"`
-	Port           int     `json:"port"`
-	Domain         *string `json:"domain"`
-	Postgres       *string `json:"postgres"`
-	Retention      *string `json:"retention"`
-	PostgresPaused bool    `json:"postgresPaused"`
+	DomainRetirement DomainRetirement `json:"domainRetirement,omitzero"`
+	Image            string           `json:"image"`
+	Port             int              `json:"port"`
+	Domain           *string          `json:"domain"`
+	Postgres         *string          `json:"postgres"`
+	Retention        *string          `json:"retention"`
+	PostgresPaused   bool             `json:"postgresPaused"`
 }
 
 func NewReleasePatch(version string, spec Spec) ReleasePatch {
 	return ReleasePatch{
 		Metadata: VersionPrecondition{ResourceVersion: version},
 		Spec: ReleaseSpecPatch{
-			Image:          spec.Image,
-			Port:           spec.Port,
-			Domain:         optionalString(spec.Domain),
-			Postgres:       optionalString(spec.Postgres),
-			Retention:      optionalString(spec.Retention),
-			PostgresPaused: spec.PostgresPaused,
+			DomainRetirement: spec.DomainRetirement,
+			Image:            spec.Image,
+			Port:             spec.Port,
+			Domain:           optionalString(spec.Domain),
+			Postgres:         optionalString(spec.Postgres),
+			Retention:        optionalString(spec.Retention),
+			PostgresPaused:   spec.PostgresPaused,
 		},
 	}
 }

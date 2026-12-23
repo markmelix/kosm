@@ -34,6 +34,16 @@ spec:
                 domain:
                   type: string
                   maxLength: 248
+                domainRetirement:
+                  type: object
+                  required: [domain, bindingUid, route]
+                  properties:
+                    domain:
+                      type: string
+                    bindingUid:
+                      type: string
+                    route:
+                      type: string
                 postgresPaused:
                   type: boolean
                 postgres:
@@ -54,6 +64,8 @@ spec:
             status:
               type: object
               properties:
+                retiredDomainUid:
+                  type: string
                 postgresTarget:
                   type: string
                 postgresBound:
@@ -77,6 +89,16 @@ spec:
                     domain:
                       type: string
                       maxLength: 248
+                    domainRetirement:
+                      type: object
+                      required: [domain, bindingUid, route]
+                      properties:
+                        domain:
+                          type: string
+                        bindingUid:
+                          type: string
+                        route:
+                          type: string
                     postgresPaused:
                       type: boolean
                     postgres:
@@ -94,6 +116,16 @@ spec:
                     domain:
                       type: string
                       maxLength: 248
+                    domainRetirement:
+                      type: object
+                      required: [domain, bindingUid, route]
+                      properties:
+                        domain:
+                          type: string
+                        bindingUid:
+                          type: string
+                        route:
+                          type: string
                     postgresPaused:
                       type: boolean
                     postgres:
