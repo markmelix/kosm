@@ -32,7 +32,7 @@ const (
 var (
 	errResourceKey   = errors.New("invalid OAuth resource private key")
 	errUpstreamLogin = errors.New(
-		"Kosm sign-in is unavailable; reconnect the MCP client and try again",
+		"kosm sign-in is unavailable; reconnect the MCP client and try again",
 	)
 )
 
