@@ -95,6 +95,13 @@ func newToolServer(platform platformClient) *mcp.Server {
 	implementation.Name, implementation.Version = "kosm-mcp", "0.1.0"
 	server := mcp.NewServer(&implementation, nil)
 
+	registerReadTools(server, &service)
+	registerWriteTools(server, &service)
+
+	return server
+}
+
+func registerReadTools(server *mcp.Server, service *toolServer) {
 	registerTool(server, "list_services",
 		"List Kosm services and their rollout status.", readOnlyTool, service.listServices)
 	registerTool(
@@ -117,6 +124,9 @@ func newToolServer(platform platformClient) *mcp.Server {
 		readOnlyTool,
 		service.getOperation,
 	)
+}
+
+func registerWriteTools(server *mcp.Server, service *toolServer) {
 	registerTool(
 		server,
 		"build",
@@ -128,7 +138,7 @@ func newToolServer(platform platformClient) *mcp.Server {
 		server,
 		"deploy",
 		"Deploy a pushed GitHub commit. Check the returned operation ID with get_operation.",
-		writeTool,
+		destructiveTool,
 		service.deploy,
 	)
 	registerTool(
@@ -147,8 +157,6 @@ func newToolServer(platform platformClient) *mcp.Server {
 	)
 	registerTool(server, "destroy_service",
 		"Delete a Kosm service after explicit user confirmation.", destructiveTool, service.destroy)
-
-	return server
 }
 
 func registerTool[Input, Output any](
@@ -190,7 +198,8 @@ func (s *toolServer) listServices(
 		return servicesResult{}, err
 	}
 
-	services, err := decodeAPI[[]api.ServiceSummary](data)
+	var services []api.ServiceSummary
+	err = decodeAPI(data, &services)
 
 	return servicesResult{Services: services}, err
 }
@@ -200,7 +209,10 @@ func (s *toolServer) getService(
 	info *auth.TokenInfo,
 	input serviceInput,
 ) (api.Service, error) {
-	return serviceRequest[api.Service](ctx, s.platform, info, input.Name, http.MethodGet, "", nil)
+	var service api.Service
+	err := s.serviceRequest(ctx, info, input.Name, http.MethodGet, "", nil, &service)
+
+	return service, err
 }
 
 func (s *toolServer) history(
@@ -371,32 +383,29 @@ func (s *toolServer) destroy(
 	return destroyResult{Accepted: err == nil}, err
 }
 
-func serviceRequest[Output any](
+func (s *toolServer) serviceRequest(
 	ctx context.Context,
-	platform platformClient,
 	info *auth.TokenInfo,
 	name, method, suffix string,
-	payload any,
-) (Output, error) {
-	var zero Output
+	payload, output any,
+) error {
 	if !api.ValidName(name) {
-		return zero, errServiceName
+		return errServiceName
 	}
 
-	data, err := platform.json(ctx, info, method, api.ServicesPath+"/"+name+suffix, payload)
-	if err != nil {
-		return zero, err
+	data, err := s.platform.json(ctx, info, method, api.ServicesPath+"/"+name+suffix, payload)
+	if err != nil || output == nil {
+		return err
 	}
 
-	return decodeAPI[Output](data)
+	return decodeAPI(data, output)
 }
 
-func decodeAPI[Output any](data json.RawMessage) (Output, error) {
-	var output Output
-	err := json.Unmarshal(data, &output)
+func decodeAPI(data json.RawMessage, output any) error {
+	err := json.Unmarshal(data, output)
 	if err != nil {
-		return output, fmt.Errorf("decode Kosm API response: %w", err)
+		return fmt.Errorf("decode Kosm API response: %w", err)
 	}
 
-	return output, nil
+	return nil
 }

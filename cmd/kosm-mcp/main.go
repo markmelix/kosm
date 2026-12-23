@@ -115,16 +115,19 @@ func mcpRoutes(config configuration, platform platformClient) *http.ServeMux {
 	routes.Handle("GET "+metadataPath, auth.ProtectedResourceMetadataHandler(&metadata))
 	routes.Handle(
 		mcpPath,
-		http.MaxBytesHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			origin := r.Header.Get("Origin")
-			if origin != "" && origin != config.origin {
-				http.Error(w, "Origin is not allowed", http.StatusForbidden)
+		http.MaxBytesHandler(
+			http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+				origin := request.Header.Get("Origin")
+				if origin != "" && origin != config.origin {
+					http.Error(response, "Origin is not allowed", http.StatusForbidden)
 
-				return
-			}
+					return
+				}
 
-			protected.ServeHTTP(w, r)
-		}), requestLimit),
+				protected.ServeHTTP(response, request)
+			}),
+			requestLimit,
+		),
 	)
 
 	return routes
