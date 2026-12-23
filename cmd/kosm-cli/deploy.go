@@ -54,12 +54,13 @@ func (c cli) release(image string) api.ReleaseRequest {
 	return api.ReleaseRequest{
 		ResourceVersion: "",
 		Spec: api.Spec{
-			Domain:         c.manifest.Service.Domain,
-			PostgresPaused: false,
-			Postgres:       c.manifest.Postgres.Cluster,
-			Retention:      c.manifest.Postgres.Retention,
-			Image:          image,
-			Port:           c.manifest.Service.Port,
+			DomainRetirement: api.DomainRetirement{},
+			Domain:           c.manifest.Service.Domain,
+			PostgresPaused:   false,
+			Postgres:         c.manifest.Postgres.Cluster,
+			Retention:        c.manifest.Postgres.Retention,
+			Image:            image,
+			Port:             c.manifest.Service.Port,
 		},
 	}
 }

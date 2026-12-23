@@ -129,6 +129,12 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 
 	name := r.PathValue("name")
 	service, err := s.lookup(ctx, name)
+	if err == nil && service.Spec.DomainRetirement.BindingUID != service.Status.RetiredDomainUID {
+		domainError(w, errDomainSwitchPending)
+
+		return
+	}
+
 	if err == nil && service.Spec.Domain != "" {
 		claimErr := s.checkDomain(ctx, r, service.Spec.Domain)
 		if claimErr != nil {

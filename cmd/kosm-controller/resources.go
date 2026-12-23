@@ -204,6 +204,6 @@ func (c controller) certificateName(name string) string {
 	return ""
 }
 
-func (c controller) customIngress(name, domain string) object {
-	return c.ingressForHost(name, domain, name+"-domain-tls", true)
+func (c controller) customIngress(name, route, domain string) object {
+	return c.ingressForHost(name, domain, route+"-tls", true)
 }
