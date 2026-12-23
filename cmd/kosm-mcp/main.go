@@ -72,11 +72,13 @@ func configure(config configuration) (*http.ServeMux, error) {
 	resource := config.origin + mcpPath
 	var verifierConfig oidc.Config
 	verifierConfig.ClientID = resource
-	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), &transport),
+	oauthHTTP := transport
+	oauthHTTP.Timeout = httpTimeout
+	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), &oauthHTTP),
 		config.issuer+"/.well-known/jwks.json")
 	identity := oidc.NewVerifier(config.issuer, keys, &verifierConfig)
 	broker := oauthBroker{
-		client: &transport, verifier: identity, signer: credential,
+		client: &oauthHTTP, verifier: identity, signer: credential,
 		endpoint: config.issuer + "/token", clientID: config.clientID, resource: resource,
 	}
 	platform := platformClient{endpoint: config.api, client: &transport, broker: broker}
@@ -90,7 +92,10 @@ func mcpRoutes(config configuration, platform platformClient) *http.ServeMux {
 	var options mcp.StreamableHTTPOptions
 	options.Stateless = true
 	options.JSONResponse = true
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools }, &options)
+	handler := mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server { return tools },
+		&options,
+	)
 
 	var protection auth.RequireBearerTokenOptions
 	protection.ResourceMetadataURL = config.origin + metadataPath
@@ -108,16 +113,19 @@ func mcpRoutes(config configuration, platform platformClient) *http.ServeMux {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	routes.Handle("GET "+metadataPath, auth.ProtectedResourceMetadataHandler(&metadata))
-	routes.Handle(mcpPath, http.MaxBytesHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		if origin != "" && origin != config.origin {
-			http.Error(w, "Origin is not allowed", http.StatusForbidden)
+	routes.Handle(
+		mcpPath,
+		http.MaxBytesHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := r.Header.Get("Origin")
+			if origin != "" && origin != config.origin {
+				http.Error(w, "Origin is not allowed", http.StatusForbidden)
 
-			return
-		}
+				return
+			}
 
-		protected.ServeHTTP(w, r)
-	}), requestLimit))
+			protected.ServeHTTP(w, r)
+		}), requestLimit),
+	)
 
 	return routes
 }

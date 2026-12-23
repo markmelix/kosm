@@ -15,16 +15,23 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 )
 
-const responseLimit = 256 << 10
+const (
+	responseLimit = 256 << 10
+	errorLimit    = 4096
+)
 
 var (
-	errServiceName     = errors.New("provide a valid Kosm service name")
-	errNoSession       = errors.New("sign in to Kosm before calling tools")
-	errInvalidGit      = errors.New("provide a GitHub repository, remote branch, and full commit SHA")
-	errNoBuildResult   = errors.New("Kosm closed the build stream before returning a result")
-	errResponseLimit   = errors.New("Kosm returned more data than this tool can display")
-	errInvalidBuild    = errors.New("Kosm returned an invalid build event")
-	errInvalidResponse = errors.New("Kosm returned an invalid JSON response")
+	errPlatformResponse = errors.New("kosm api returned an error")
+	errBuildFailed      = errors.New("kosm build failed")
+	errServiceName      = errors.New("provide a valid Kosm service name")
+	errNoSession        = errors.New("sign in to Kosm before calling tools")
+	errInvalidGit       = errors.New(
+		"provide a GitHub repository, remote branch, and full commit SHA",
+	)
+	errNoBuildResult   = errors.New("kosm closed the build stream before returning a result")
+	errResponseLimit   = errors.New("kosm returned more data than this tool can display")
+	errInvalidBuild    = errors.New("kosm returned an invalid build event")
+	errInvalidResponse = errors.New("kosm returned an invalid JSON response")
 )
 
 type platformClient struct {
@@ -114,9 +121,14 @@ func (p platformClient) call(
 
 	defer func() { _ = response.Body.Close() }()
 
-	message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+	message, _ := io.ReadAll(io.LimitReader(response.Body, errorLimit))
 
-	return nil, fmt.Errorf("kosm api returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(message)))
+	return nil, fmt.Errorf(
+		"%w (HTTP %d): %s",
+		errPlatformResponse,
+		response.StatusCode,
+		strings.TrimSpace(string(message)),
+	)
 }
 
 func readResponse(body io.Reader) ([]byte, error) {
@@ -157,13 +169,14 @@ func (p platformClient) gitAction(
 		case api.BuildRelease, api.BuildImage:
 			return event, nil
 		case api.BuildError:
-			return api.BuildEvent{}, fmt.Errorf("kosm build failed: %s", event.Value)
+			return api.BuildEvent{}, fmt.Errorf("%w: %s", errBuildFailed, event.Value)
 		default:
 			return api.BuildEvent{}, errInvalidBuild
 		}
 	}
 
-	if err = scanner.Err(); err != nil {
+	err = scanner.Err()
+	if err != nil {
 		return api.BuildEvent{}, fmt.Errorf("read Kosm build stream: %w", err)
 	}
 
@@ -183,5 +196,8 @@ func (p platformClient) logs(ctx context.Context, token, path string) (logsResul
 		return logsResult{}, fmt.Errorf("read Kosm logs: %w", err)
 	}
 
-	return logsResult{Logs: string(data[:min(len(data), responseLimit)]), Truncated: len(data) > responseLimit}, nil
+	return logsResult{
+		Logs:      string(data[:min(len(data), responseLimit)]),
+		Truncated: len(data) > responseLimit,
+	}, nil
 }

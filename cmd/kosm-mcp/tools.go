@@ -38,31 +38,31 @@ type serviceInput struct {
 }
 
 type logsInput struct {
-	Name      string `json:"name" jsonschema:"Kosm service name"`
+	Name      string `json:"name"                jsonschema:"Kosm service name"`
 	TailLines int    `json:"tailLines,omitempty" jsonschema:"Number of recent lines from 1 to 1000, default 100"`
 }
 
 type gitInput struct {
-	Name       string `json:"name" jsonschema:"Service name in the committed kosm.toml"`
-	Repository string `json:"repository" jsonschema:"GitHub owner/repository"`
-	Branch     string `json:"branch" jsonschema:"Remote branch containing this commit"`
-	Commit     string `json:"commit" jsonschema:"Full 40-character commit SHA"`
+	Name       string `json:"name"                jsonschema:"Service name in the committed kosm.toml"`
+	Repository string `json:"repository"          jsonschema:"GitHub owner/repository"`
+	Branch     string `json:"branch"              jsonschema:"Remote branch containing this commit"`
+	Commit     string `json:"commit"              jsonschema:"Full 40-character commit SHA"`
 	Directory  string `json:"directory,omitempty" jsonschema:"Project directory within the repository"`
 }
 
 type domainInput struct {
-	Name   string `json:"name" jsonschema:"Kosm service name"`
+	Name   string `json:"name"   jsonschema:"Kosm service name"`
 	Domain string `json:"domain" jsonschema:"Domain to verify and delegate"`
 }
 
 type rollbackInput struct {
-	Name      string `json:"name" jsonschema:"Kosm service name"`
-	Commit    string `json:"commit,omitempty" jsonschema:"Full commit SHA of a successful release"`
+	Name      string `json:"name"                jsonschema:"Kosm service name"`
+	Commit    string `json:"commit,omitempty"    jsonschema:"Full commit SHA of a successful release"`
 	ReleaseID int64  `json:"releaseId,omitempty" jsonschema:"ID of a successful release from history"`
 }
 
 type destroyInput struct {
-	Name         string `json:"name" jsonschema:"Kosm service name"`
+	Name         string `json:"name"         jsonschema:"Kosm service name"`
 	Confirmation string `json:"confirmation" jsonschema:"Repeat the service name after obtaining user confirmation"`
 }
 
@@ -70,8 +70,16 @@ type operationInput struct {
 	ID string `json:"id" jsonschema:"Operation ID returned by deploy or build"`
 }
 
-type apiResult struct {
-	Data json.RawMessage `json:"data"`
+type servicesResult struct {
+	Services []api.ServiceSummary `json:"services"`
+}
+
+type historyResult struct {
+	Releases []api.ReleaseRecord `json:"releases"`
+}
+
+type destroyResult struct {
+	Accepted bool `json:"accepted"`
 }
 
 type logsResult struct {
@@ -87,17 +95,58 @@ func newToolServer(platform platformClient) *mcp.Server {
 	implementation.Name, implementation.Version = "kosm-mcp", "0.1.0"
 	server := mcp.NewServer(&implementation, nil)
 
-	registerTool(server, "list_services", "List Kosm services and their rollout status.", readOnlyTool, service.listServices)
-	registerTool(server, "get_service", "Get a service's source, endpoint and rollout generation.", readOnlyTool, service.getService)
-	registerTool(server, "get_logs", "Read a bounded snapshot of recent application logs.", readOnlyTool, service.getLogs)
-	registerTool(server, "get_release_history", "List recorded rollouts and release IDs for a service.", readOnlyTool, service.history)
-	registerTool(server, "wait_for_rollout", "Wait briefly for a specific deployment generation. Repeat when the rollout is pending.", readOnlyTool, service.waitForRollout)
-	registerTool(server, "get_operation", "Check a build or deployment operation started by this user.", readOnlyTool, service.getOperation)
-	registerTool(server, "build", "Build a committed, pushed GitHub revision and return an operation ID.", writeTool, service.build)
-	registerTool(server, "deploy", "Deploy a pushed GitHub commit and return an operation ID. Use get_operation to check the build and get_service to check rollout readiness.", writeTool, service.deploy)
-	registerTool(server, "prepare_domain", "Get or advance the TXT verification and nameserver delegation steps for a custom domain.", writeTool, service.prepareDomain)
-	registerTool(server, "rollback", "Roll back to an earlier successful release by release ID or commit SHA.", destructiveTool, service.rollback)
-	registerTool(server, "destroy_service", "Delete a Kosm service after explicit user confirmation.", destructiveTool, service.destroy)
+	registerTool(server, "list_services",
+		"List Kosm services and their rollout status.", readOnlyTool, service.listServices)
+	registerTool(
+		server,
+		"get_service",
+		"Get a service's source, endpoint and rollout generation.",
+		readOnlyTool,
+		service.getService,
+	)
+	registerTool(server, "get_logs",
+		"Read a bounded snapshot of recent application logs.", readOnlyTool, service.getLogs)
+	registerTool(server, "get_release_history",
+		"List recorded rollouts and release IDs for a service.", readOnlyTool, service.history)
+	registerTool(server, "wait_for_rollout",
+		"Wait briefly for the given rollout generation.", readOnlyTool, service.waitForRollout)
+	registerTool(
+		server,
+		"get_operation",
+		"Check a build or deployment operation started by this user.",
+		readOnlyTool,
+		service.getOperation,
+	)
+	registerTool(
+		server,
+		"build",
+		"Build a committed, pushed GitHub revision and return an operation ID.",
+		writeTool,
+		service.build,
+	)
+	registerTool(
+		server,
+		"deploy",
+		"Deploy a pushed GitHub commit. Check the returned operation ID with get_operation.",
+		writeTool,
+		service.deploy,
+	)
+	registerTool(
+		server,
+		"prepare_domain",
+		"Get the next TXT or nameserver instructions for a custom domain.",
+		writeTool,
+		service.prepareDomain,
+	)
+	registerTool(
+		server,
+		"rollback",
+		"Roll back to an earlier successful release by release ID or commit SHA.",
+		destructiveTool,
+		service.rollback,
+	)
+	registerTool(server, "destroy_service",
+		"Delete a Kosm service after explicit user confirmation.", destructiveTool, service.destroy)
 
 	return server
 }
@@ -113,55 +162,70 @@ func registerTool[Input, Output any](
 	destructive := access == destructiveTool
 	annotations.DestructiveHint = &destructive
 	tool.Annotations = &annotations
-	mcp.AddTool(server, &tool, func(ctx context.Context, request *mcp.CallToolRequest, input Input) (
-		*mcp.CallToolResult, Output, error,
-	) {
-		var token *auth.TokenInfo
-		if request.Extra != nil {
-			token = request.Extra.TokenInfo
-		}
+	mcp.AddTool(
+		server,
+		&tool,
+		func(ctx context.Context, request *mcp.CallToolRequest, input Input) (
+			*mcp.CallToolResult, Output, error,
+		) {
+			var token *auth.TokenInfo
+			if request.Extra != nil {
+				token = request.Extra.TokenInfo
+			}
 
-		output, err := invoke(ctx, token, input)
+			output, err := invoke(ctx, token, input)
 
-		return nil, output, err
-	})
+			return nil, output, err
+		},
+	)
 }
 
-func (s *toolServer) listServices(ctx context.Context, info *auth.TokenInfo, _ struct{}) (apiResult, error) {
+func (s *toolServer) listServices(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	_ struct{},
+) (servicesResult, error) {
 	data, err := s.platform.json(ctx, info, http.MethodGet, api.ServicesPath, nil)
+	if err != nil {
+		return servicesResult{}, err
+	}
 
-	return apiResult{Data: data}, err
+	services, err := decodeAPI[[]api.ServiceSummary](data)
+
+	return servicesResult{Services: services}, err
 }
 
-func (s *toolServer) getService(ctx context.Context, info *auth.TokenInfo, input serviceInput) (apiResult, error) {
-	return s.serviceRequest(ctx, info, input.Name, http.MethodGet, "", nil)
+func (s *toolServer) getService(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input serviceInput,
+) (api.Service, error) {
+	return serviceRequest[api.Service](ctx, s.platform, info, input.Name, http.MethodGet, "", nil)
 }
 
-func (s *toolServer) history(ctx context.Context, info *auth.TokenInfo, input serviceInput) (apiResult, error) {
-	response, err := s.getService(ctx, info, input)
+func (s *toolServer) history(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input serviceInput,
+) (historyResult, error) {
+	service, err := s.getService(ctx, info, input)
 	if err != nil {
-		return apiResult{}, err
+		return historyResult{}, err
 	}
 
-	var service api.Service
-	err = json.Unmarshal(response.Data, &service)
-	if err != nil {
-		return apiResult{}, fmt.Errorf("decode service history: %w", err)
+	history := service.Status.History
+	if history == nil {
+		history = []api.ReleaseRecord{}
 	}
 
-	if service.Status.History == nil {
-		service.Status.History = []api.ReleaseRecord{}
-	}
-
-	data, err := json.Marshal(service.Status.History)
-	if err != nil {
-		return apiResult{}, fmt.Errorf("encode release history: %w", err)
-	}
-
-	return apiResult{Data: data}, nil
+	return historyResult{Releases: history}, nil
 }
 
-func (s *toolServer) getLogs(ctx context.Context, info *auth.TokenInfo, input logsInput) (logsResult, error) {
+func (s *toolServer) getLogs(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input logsInput,
+) (logsResult, error) {
 	if !api.ValidName(input.Name) {
 		return logsResult{}, errServiceName
 	}
@@ -187,11 +251,19 @@ func (s *toolServer) getLogs(ctx context.Context, info *auth.TokenInfo, input lo
 	return s.platform.logs(ctx, token, api.ServicesPath+"/"+input.Name+"/logs?"+query.Encode())
 }
 
-func (s *toolServer) build(ctx context.Context, info *auth.TokenInfo, input gitInput) (operation, error) {
+func (s *toolServer) build(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input gitInput,
+) (operation, error) {
 	return s.startGitAction(ctx, info, input, "/v1/builds/"+input.Name)
 }
 
-func (s *toolServer) deploy(ctx context.Context, info *auth.TokenInfo, input gitInput) (operation, error) {
+func (s *toolServer) deploy(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input gitInput,
+) (operation, error) {
 	return s.startGitAction(ctx, info, input, api.ServicesPath+"/"+input.Name+"/deploy")
 }
 
@@ -202,7 +274,8 @@ func (s *toolServer) startGitAction(
 		return operation{}, errServiceName
 	}
 
-	if !api.ValidRepository(input.Repository) || !api.ValidCommit(input.Commit) || !api.ValidBranch(input.Branch) {
+	if !api.ValidRepository(input.Repository) || !api.ValidCommit(input.Commit) ||
+		!api.ValidBranch(input.Branch) {
 		return operation{}, errInvalidGit
 	}
 
@@ -212,11 +285,15 @@ func (s *toolServer) startGitAction(
 	}
 
 	source := api.GitRequest{
-		GitSource: api.GitSource{Repository: input.Repository, Commit: input.Commit, Directory: input.Directory},
-		Branch:    input.Branch,
+		GitSource: api.GitSource{
+			Repository: input.Repository,
+			Commit:     input.Commit,
+			Directory:  input.Directory,
+		},
+		Branch: input.Branch,
 	}
 
-	return s.operations.start(info.UserID, func(ctx context.Context) (api.BuildEvent, error) {
+	return s.operations.start(ctx, info.UserID, func(ctx context.Context) (api.BuildEvent, error) {
 		return s.platform.gitAction(ctx, token, path, source)
 	})
 }
@@ -231,37 +308,95 @@ func (s *toolServer) getOperation(
 	return s.operations.get(input.ID, info.UserID)
 }
 
-func (s *toolServer) prepareDomain(ctx context.Context, info *auth.TokenInfo, input domainInput) (apiResult, error) {
-	return s.serviceRequest(ctx, info, input.Name, http.MethodPut, "/domain", api.DomainRequest{Domain: input.Domain})
+func (s *toolServer) prepareDomain(
+	ctx context.Context, info *auth.TokenInfo, input domainInput,
+) (api.DomainInstructions, error) {
+	return serviceRequest[api.DomainInstructions](
+		ctx,
+		s.platform,
+		info,
+		input.Name,
+		http.MethodPut,
+		"/domain",
+		api.DomainRequest{Domain: input.Domain},
+	)
 }
 
-func (s *toolServer) rollback(ctx context.Context, info *auth.TokenInfo, input rollbackInput) (apiResult, error) {
+func (s *toolServer) rollback(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input rollbackInput,
+) (api.Service, error) {
 	if input.ReleaseID < 0 || (input.ReleaseID != 0 && input.Commit != "") ||
 		(input.Commit != "" && !api.ValidCommit(input.Commit)) {
-		return apiResult{}, errReleaseTarget
+		return api.Service{}, errReleaseTarget
 	}
 
-	payload := api.RollbackRequest{ReleaseID: input.ReleaseID, Commit: input.Commit, ResourceVersion: ""}
+	payload := api.RollbackRequest{
+		ReleaseID:       input.ReleaseID,
+		Commit:          input.Commit,
+		ResourceVersion: "",
+	}
 
-	return s.serviceRequest(ctx, info, input.Name, http.MethodPost, "/rollback", payload)
+	return serviceRequest[api.Service](
+		ctx,
+		s.platform,
+		info,
+		input.Name,
+		http.MethodPost,
+		"/rollback",
+		payload,
+	)
 }
 
-func (s *toolServer) destroy(ctx context.Context, info *auth.TokenInfo, input destroyInput) (apiResult, error) {
+func (s *toolServer) destroy(
+	ctx context.Context,
+	info *auth.TokenInfo,
+	input destroyInput,
+) (destroyResult, error) {
 	if input.Confirmation != input.Name {
-		return apiResult{}, errConfirmDestroy
+		return destroyResult{}, errConfirmDestroy
 	}
 
-	return s.serviceRequest(ctx, info, input.Name, http.MethodDelete, "", nil)
+	_, err := serviceRequest[struct{}](
+		ctx,
+		s.platform,
+		info,
+		input.Name,
+		http.MethodDelete,
+		"",
+		nil,
+	)
+
+	return destroyResult{Accepted: err == nil}, err
 }
 
-func (s *toolServer) serviceRequest(
-	ctx context.Context, info *auth.TokenInfo, name, method, suffix string, payload any,
-) (apiResult, error) {
+func serviceRequest[Output any](
+	ctx context.Context,
+	platform platformClient,
+	info *auth.TokenInfo,
+	name, method, suffix string,
+	payload any,
+) (Output, error) {
+	var zero Output
 	if !api.ValidName(name) {
-		return apiResult{}, errServiceName
+		return zero, errServiceName
 	}
 
-	data, err := s.platform.json(ctx, info, method, api.ServicesPath+"/"+name+suffix, payload)
+	data, err := platform.json(ctx, info, method, api.ServicesPath+"/"+name+suffix, payload)
+	if err != nil {
+		return zero, err
+	}
 
-	return apiResult{Data: data}, err
+	return decodeAPI[Output](data)
+}
+
+func decodeAPI[Output any](data json.RawMessage) (Output, error) {
+	var output Output
+	err := json.Unmarshal(data, &output)
+	if err != nil {
+		return output, fmt.Errorf("decode Kosm API response: %w", err)
+	}
+
+	return output, nil
 }

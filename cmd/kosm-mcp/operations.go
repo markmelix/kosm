@@ -43,7 +43,7 @@ type operation struct {
 }
 
 func (s *operationStore) start(
-	owner string, work func(context.Context) (api.BuildEvent, error),
+	ctx context.Context, owner string, work func(context.Context) (api.BuildEvent, error),
 ) (operation, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
@@ -69,13 +69,17 @@ func (s *operationStore) start(
 	s.entries[result.ID] = operationEntry{owner: owner, finished: time.Time{}, result: result}
 	s.running = true
 
-	go s.run(result, work)
+	go s.run(context.WithoutCancel(ctx), result, work)
 
 	return result, nil
 }
 
-func (s *operationStore) run(result operation, work func(context.Context) (api.BuildEvent, error)) {
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+func (s *operationStore) run(
+	ctx context.Context,
+	result operation,
+	work func(context.Context) (api.BuildEvent, error),
+) {
+	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
 
 	event, err := work(ctx)
@@ -99,7 +103,8 @@ func (s *operationStore) get(id, owner string) (operation, error) {
 	defer s.mutex.Unlock()
 
 	entry, exists := s.entries[id]
-	if !exists || entry.owner != owner || (!entry.finished.IsZero() && time.Since(entry.finished) >= operationTTL) {
+	if !exists || entry.owner != owner ||
+		(!entry.finished.IsZero() && time.Since(entry.finished) >= operationTTL) {
 		return operation{}, errOperationMissing
 	}
 

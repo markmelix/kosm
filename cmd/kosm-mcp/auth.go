@@ -25,13 +25,15 @@ import (
 )
 
 const (
-	mcpCredential = "mcp_access_token"
-	tokenType     = "urn:ietf:params:oauth:token-type:access_token"
+	mcpCredential      = "authorization"
+	oauthAccessTypeURI = "urn:ietf:params:oauth:token-type:access_token"
 )
 
 var (
 	errResourceKey   = errors.New("invalid OAuth resource private key")
-	errUpstreamLogin = errors.New("Kosm sign-in is unavailable; reconnect the MCP client and try again")
+	errUpstreamLogin = errors.New(
+		"Kosm sign-in is unavailable; reconnect the MCP client and try again",
+	)
 )
 
 type oauthBroker struct {
@@ -43,7 +45,11 @@ type oauthBroker struct {
 	resource string
 }
 
-func (b oauthBroker) verify(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
+func (b oauthBroker) verify(
+	ctx context.Context,
+	raw string,
+	_ *http.Request,
+) (*auth.TokenInfo, error) {
 	request, cancel := context.WithTimeout(ctx, httpTimeout)
 	defer cancel()
 
@@ -78,14 +84,19 @@ func (b oauthBroker) exchange(ctx context.Context, token string) (string, error)
 	form := url.Values{
 		"grant_type":            {"urn:ietf:params:oauth:grant-type:token-exchange"},
 		"subject_token":         {token},
-		"subject_token_type":    {tokenType},
-		"requested_token_type":  {tokenType},
+		"subject_token_type":    {oauthAccessTypeURI},
+		"requested_token_type":  {oauthAccessTypeURI},
 		"client_id":             {b.clientID},
 		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
 		"client_assertion":      {assertion},
 		"resource":              {b.resource},
 	}
-	req, err := http.NewRequestWithContext(request, http.MethodPost, b.endpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(
+		request,
+		http.MethodPost,
+		b.endpoint,
+		strings.NewReader(form.Encode()),
+	)
 	if err != nil {
 		return "", errUpstreamLogin
 	}
@@ -98,15 +109,14 @@ func (b oauthBroker) exchange(ctx context.Context, token string) (string, error)
 
 	defer func() { _ = response.Body.Close() }()
 
-	var result struct {
-		Token string `json:"access_token"`
-	}
+	var result map[string]any
 	err = json.NewDecoder(io.LimitReader(response.Body, requestLimit)).Decode(&result)
-	if err != nil || response.StatusCode != http.StatusOK || result.Token == "" {
+	access, _ := result["access_token"].(string)
+	if err != nil || response.StatusCode != http.StatusOK || access == "" {
 		return "", errUpstreamLogin
 	}
 
-	return result.Token, nil
+	return access, nil
 }
 
 func (b oauthBroker) assertion() (string, error) {

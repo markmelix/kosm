@@ -15,13 +15,15 @@ import (
 const rolloutInterval = 2 * time.Second
 
 var (
-	errRolloutTarget  = errors.New("provide the service UID and generation returned by deploy or rollback")
+	errRolloutTarget = errors.New(
+		"provide the service UID and generation returned by deploy or rollback",
+	)
 	errReleaseChanged = errors.New("service changed while waiting for this rollout")
 )
 
 type rolloutInput struct {
-	Name       string `json:"name" jsonschema:"Kosm service name"`
-	UID        string `json:"uid" jsonschema:"Service UID returned by deploy or rollback"`
+	Name       string `json:"name"       jsonschema:"Kosm service name"`
+	UID        string `json:"uid"        jsonschema:"Service UID returned by deploy or rollback"`
 	Generation int64  `json:"generation" jsonschema:"Service generation returned by deploy or rollback"`
 }
 
@@ -51,9 +53,10 @@ func (s *toolServer) waitForRollout(
 
 	const maxPolls = 5
 	var result rolloutResult
-	for attempt := 0; attempt < maxPolls; attempt++ {
+	for attempt := range maxPolls {
 		result, err = s.platform.rolloutStatus(ctx, token, input)
-		if err != nil || result.Phase == "Ready" || result.Phase == "Failed" || attempt == maxPolls-1 {
+		if err != nil || result.Phase == "Ready" || result.Phase == "Failed" ||
+			attempt == maxPolls-1 {
 			return result, err
 		}
 
@@ -66,7 +69,11 @@ func (s *toolServer) waitForRollout(
 	return result, nil
 }
 
-func (p platformClient) rolloutStatus(ctx context.Context, token string, input rolloutInput) (rolloutResult, error) {
+func (p platformClient) rolloutStatus(
+	ctx context.Context,
+	token string,
+	input rolloutInput,
+) (rolloutResult, error) {
 	request, cancel := context.WithTimeout(ctx, httpTimeout)
 	defer cancel()
 

@@ -159,7 +159,11 @@ func (s server) destroy(w http.ResponseWriter, r *http.Request) {
 func (s server) logs(w http.ResponseWriter, r *http.Request) {
 	options, valid := logOptions(r.URL.Query())
 	if !valid {
-		http.Error(w, "Set follow to true or false and tailLines to a value from 1 to 1000", http.StatusBadRequest)
+		http.Error(
+			w,
+			"Set follow to true or false and tailLines to a value from 1 to 1000",
+			http.StatusBadRequest,
+		)
 
 		return
 	}
