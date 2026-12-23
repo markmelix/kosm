@@ -4,8 +4,12 @@
   checks. Push the branch, then inspect the results for the current PR head.
   Use CI for full test suites, repository-wide lint, integration and end-to-end
   tests, and checks that start containers or Kubernetes.
-- Run only very fast, lightweight checks locally, such as `git diff --check`
-  or formatting a changed file with an already installed formatter.
+- Before opening or updating a PR, run quick local checks that are likely
+  to catch review feedback, such as `git diff --check`, Go formatting, or
+  linting and short unit tests for the changed packages. Local use of a
+  repository-wide lint or formatting command is fine when its toolchain is
+  already available and the command runs quickly. Leave slow checks, tooling
+  setup, and dependency downloads for verification to CI.
 
 ## Coding Guidelines
 
