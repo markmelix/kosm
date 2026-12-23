@@ -18,12 +18,13 @@ import (
 const responseLimit = 256 << 10
 
 var (
-	errServiceName   = errors.New("provide a valid Kosm service name")
-	errNoSession     = errors.New("sign in to Kosm before calling tools")
-	errInvalidGit    = errors.New("provide a GitHub repository, remote branch, and full commit SHA")
-	errNoBuildResult = errors.New("Kosm closed the build stream before returning a result")
-	errResponseLimit = errors.New("Kosm returned more data than this tool can display")
-	errInvalidBuild  = errors.New("Kosm returned an invalid build event")
+	errServiceName     = errors.New("provide a valid Kosm service name")
+	errNoSession       = errors.New("sign in to Kosm before calling tools")
+	errInvalidGit      = errors.New("provide a GitHub repository, remote branch, and full commit SHA")
+	errNoBuildResult   = errors.New("Kosm closed the build stream before returning a result")
+	errResponseLimit   = errors.New("Kosm returned more data than this tool can display")
+	errInvalidBuild    = errors.New("Kosm returned an invalid build event")
+	errInvalidResponse = errors.New("Kosm returned an invalid JSON response")
 )
 
 type platformClient struct {
@@ -73,7 +74,7 @@ func (p platformClient) json(
 	}
 
 	if !json.Valid(response) {
-		return nil, errInvalidBuild
+		return nil, errInvalidResponse
 	}
 
 	return response, nil

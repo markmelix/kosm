@@ -41,6 +41,9 @@ func (s *toolServer) waitForRollout(
 		return rolloutResult{}, errRolloutTarget
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, httpTimeout)
+	defer cancel()
+
 	token, err := s.platform.credentials(ctx, info)
 	if err != nil {
 		return rolloutResult{}, err

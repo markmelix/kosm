@@ -103,7 +103,7 @@ vuln-check:
     GOTOOLCHAIN=go1.26.12 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 lint-dockerfile:
-    uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning docker/Dockerfile.controller docker/Dockerfile.api
+    uvx --from hadolint-py==2.16.1.0 hadolint --failure-threshold warning docker/Dockerfile.controller docker/Dockerfile.api docker/Dockerfile.mcp
 
 links-check:
     lychee --config lychee.toml .
