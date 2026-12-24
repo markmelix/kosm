@@ -42,7 +42,7 @@ type manifest struct {
 	forceConflicts bool
 }
 
-func syncStack(ctx context.Context, config settings) error {
+func syncStack(ctx context.Context, config settings, dryRun bool) error {
 	err := config.validateSource()
 	if err != nil {
 		return err
@@ -67,9 +67,15 @@ func syncStack(ctx context.Context, config settings) error {
 		return err
 	}
 
-	err = applyStack(ctx, manifests)
+	err = applyStack(ctx, manifests, dryRun)
 	if err != nil {
 		return err
+	}
+
+	if dryRun {
+		log.Printf("Server dry run passed for stack at %s", revision)
+
+		return nil
 	}
 
 	log.Printf("Applied stack at %s", revision)
@@ -146,6 +152,10 @@ func renderModule(ctx context.Context, dir string, module module) ([]byte, error
 		return renderChart(ctx, dir, module)
 	}
 
+	if module.Manifests != "" {
+		return readManifests(dir, module.Manifests)
+	}
+
 	if module.Path == "" {
 		return renderBuiltin(ctx, module.Name)
 	}
@@ -179,6 +189,10 @@ func renderChart(ctx context.Context, dir string, module module) ([]byte, error)
 		chart,
 		"--namespace="+module.Namespace,
 	)
+
+	if module.SkipHooks {
+		render.Args = append(render.Args, "--no-hooks")
+	}
 
 	if module.Values != "" {
 		values, err := checkoutPath(dir, module.Values)
@@ -264,7 +278,7 @@ func appendServices(
 	return manifests, nil
 }
 
-func applyStack(ctx context.Context, manifests []manifest) error {
+func applyStack(ctx context.Context, manifests []manifest, dryRun bool) error {
 	for _, manifest := range manifests {
 		apply := exec.CommandContext(ctx, "kubectl")
 		apply.Args = append(
@@ -275,6 +289,10 @@ func applyStack(ctx context.Context, manifests []manifest) error {
 			"-f",
 			"-",
 		)
+
+		if dryRun {
+			apply.Args = append(apply.Args, "--dry-run=server")
+		}
 
 		if manifest.namespace != "" {
 			apply.Args = append(apply.Args, "--namespace="+manifest.namespace)

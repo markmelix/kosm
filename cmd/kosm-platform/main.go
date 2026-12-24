@@ -11,7 +11,9 @@ import (
 	"syscall"
 )
 
-var errUsage = errors.New("usage: kosm-platform sync | kosm-platform validate <kosm.toml>")
+var errUsage = errors.New(
+	"usage: kosm-platform sync | kosm-platform check | kosm-platform validate <kosm.toml>",
+)
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -26,13 +28,13 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	switch {
-	case len(args) == 1 && args[0] == "sync":
+	case len(args) == 1 && (args[0] == "sync" || args[0] == "check"):
 		return syncStack(ctx, settings{
 			repository:  os.Getenv("KOSM_STACK_REPOSITORY"),
 			branch:      os.Getenv("KOSM_STACK_BRANCH"),
 			namespace:   os.Getenv("KOSM_STACK_NAMESPACE"),
 			imagePrefix: os.Getenv("KOSM_STACK_IMAGE_PREFIX"),
-		})
+		}, args[0] == "check")
 	case len(args) == 2 && args[0] == "validate":
 		_, err := readStack(args[1], os.Getenv("KOSM_STACK_IMAGE_PREFIX"))
 		if err != nil {

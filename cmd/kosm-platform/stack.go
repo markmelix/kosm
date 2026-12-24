@@ -16,7 +16,7 @@ const manifestFile = "kosm.toml"
 var (
 	errUnknownField  = errors.New("unsupported stack field")
 	errInvalidModule = errors.New(
-		"expected a built-in module, local Kustomize path, or local Helm chart and namespace",
+		"expected a built-in module, local manifest source, Kustomize path, or Helm chart and namespace",
 	)
 	errInvalidImage = errors.New("expected an immutable OCI image for this service")
 	errInvalidPort  = errors.New("port must be between 1 and 65535")
@@ -34,10 +34,12 @@ type module struct {
 	Name           string `toml:"-"`
 	Enabled        *bool  `toml:"enabled"`
 	Path           string `toml:"path"`
+	Manifests      string `toml:"manifests"`
 	Chart          string `toml:"chart"`
 	Namespace      string `toml:"namespace"`
 	Values         string `toml:"values"`
 	ForceConflicts bool   `toml:"force_conflicts"`
+	SkipHooks      bool   `toml:"skip_hooks"`
 }
 
 type service struct {
@@ -124,17 +126,22 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 
 func (m module) validSource() bool {
 	if m.Chart != "" {
-		return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
-			m.Namespace != "" && filepath.IsLocal(m.Chart) &&
-			filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
+		return m.validChart()
+	}
+
+	if m.Namespace != "" || m.Values != "" || m.SkipHooks {
+		return false
+	}
+
+	if m.Manifests != "" {
+		return m.Path == "" && filepath.IsLocal(m.Manifests) && filepath.Clean(m.Manifests) != "."
 	}
 
 	if m.Path == "" {
-		return m.Namespace == "" && m.Values == "" && isBuiltin(m.Name)
+		return isBuiltin(m.Name)
 	}
 
-	return m.Namespace == "" && m.Values == "" && filepath.IsLocal(m.Path) &&
-		filepath.Clean(m.Path) != "."
+	return filepath.IsLocal(m.Path) && filepath.Clean(m.Path) != "."
 }
 
 func validateServices(services map[string]service, imagePrefix string) error {
@@ -151,4 +158,10 @@ func validateServices(services map[string]service, imagePrefix string) error {
 	}
 
 	return nil
+}
+
+func (m module) validChart() bool {
+	return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
+		m.Namespace != "" && m.Manifests == "" && filepath.IsLocal(m.Chart) &&
+		filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
 }

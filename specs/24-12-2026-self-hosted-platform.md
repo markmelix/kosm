@@ -33,9 +33,10 @@ values = "deploy/home/values.yaml"
 ```
 
 The `argo-cd` table selects the built-in Argo CD release, pinned in Kosm,
-and installs it into `argocd`. A custom module supplies a `path` to a
-local Kustomize directory or a local Helm `chart`, target `namespace`
-and optional `values` file from the same checkout. Kosm uses the table
+and installs it into `argocd`. A custom module supplies a `manifests` file or directory, a `path` to a
+local Kustomize directory, or a local Helm `chart`, target `namespace`
+and optional `values` file from the same checkout. A Helm module can set
+`skip_hooks = true` to avoid replaying initialization hooks during adoption. Kosm uses the table
 name as the Helm release name. Components are enabled by default. Setting
 `enabled = false` skips reconciliation of that table without deleting its
 resources.
@@ -51,7 +52,8 @@ server-side apply under `kosm-platform` with conflicts surfaced as job
 failures by default. A module may set `force_conflicts = true` to take over
 the fields it declares after the former reconciler has been stopped. There is no object pruning. If an apply fails after a write, the
 next run retries from Git. An applied commit in the job log means Kubernetes
-accepted the writes. Use the individual controllers' status to check rollout
+accepted the writes. Run `kosm-platform check` with the same configuration
+to perform a server-side dry run in a cluster where the required APIs exist. Use the individual controllers' status to check rollout
 readiness. Revert through Git to recover the prior declaration. Deletion or
 transfer of ownership is an explicit operator action.
 
