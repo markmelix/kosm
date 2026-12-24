@@ -18,9 +18,12 @@ separate slices.
 ### Stack declaration
 
 The root `kosm.toml` contains an ordered list of `[[modules]]` and named
-`[services.NAME]` tables. A module has a unique `name`. It selects either a
-`path` to a local Kustomize directory or a local Helm `chart`, a target
-`namespace` and an optional `values` file from the same checkout. Kosm
+`[services.NAME]` tables. A module has a unique `name`. With only a name,
+Kosm looks up a built-in module. The built-in `argo-cd` installs the Argo CD
+release pinned in the Kosm distribution into the `argocd` namespace. An
+operator may instead configure a `path` to a local Kustomize directory or a
+local Helm `chart`, a target `namespace` and an optional `values` file from
+the same checkout. Kosm
 renders Helm charts with the module name as the release name and reconciles
 the rendered Kubernetes objects. A service has an OCI `image`
 pinned by digest and an HTTP `port`. The operator configures a single

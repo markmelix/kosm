@@ -17,7 +17,7 @@ const manifestFile = "kosm.toml"
 var (
 	errUnknownField  = errors.New("unsupported stack field")
 	errInvalidModule = errors.New(
-		"expected a unique name and either a local kustomization path or a local Helm chart and namespace",
+		"expected a unique module name and a built-in module, local Kustomize path, or local Helm chart and namespace",
 	)
 	errInvalidImage = errors.New("expected an immutable OCI image for this service")
 	errInvalidPort  = errors.New("port must be between 1 and 65535")
@@ -83,6 +83,10 @@ func (m module) validSource() bool {
 	if m.Chart != "" {
 		return m.Path == "" && m.Namespace != "" && filepath.IsLocal(m.Chart) &&
 			filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
+	}
+
+	if m.Path == "" {
+		return m.Namespace == "" && m.Values == "" && isBuiltin(m.Name)
 	}
 
 	return m.Namespace == "" && m.Values == "" && filepath.IsLocal(m.Path) &&

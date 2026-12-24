@@ -16,13 +16,9 @@ func testPlatform(t *testing.T) {
 	name := serviceName()
 	image := build(t, name)
 	run(t, "go", "-C", "../..", "build", "-o", binary, "./cmd/kosm-platform")
-	if err := os.CopyFS(repo, os.DirFS("../../examples/platform")); err != nil {
-		t.Fatal(err)
-	}
 
 	stack := fmt.Sprintf(`[[modules]]
 name = "argo-cd"
-path = "argocd"
 [services.%s]
 image = %q
 port = 8080

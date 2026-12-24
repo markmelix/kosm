@@ -146,11 +146,19 @@ func renderModule(ctx context.Context, dir string, module module) ([]byte, error
 		return renderChart(ctx, dir, module)
 	}
 
+	if module.Path == "" {
+		return renderBuiltin(ctx, module.Name)
+	}
+
 	path, err := checkoutPath(dir, module.Path)
 	if err != nil {
 		return nil, err
 	}
 
+	return renderKustomize(ctx, path)
+}
+
+func renderKustomize(ctx context.Context, path string) ([]byte, error) {
 	render := exec.CommandContext(ctx, "kubectl")
 	render.Args = append(render.Args, "kustomize", path)
 
