@@ -17,19 +17,33 @@ separate slices.
 
 ### Stack declaration
 
-The root `kosm.toml` contains an ordered list of `[[modules]]` and named
-`[services.NAME]` tables. A module has a unique `name`. With only a name,
-Kosm looks up a built-in module. The built-in `argo-cd` installs the Argo CD
-release pinned in the Kosm distribution into the `argocd` namespace. An
-operator may instead configure a `path` to a local Kustomize directory or a
-local Helm `chart`, a target `namespace` and an optional `values` file from
-the same checkout. Kosm
-renders Helm charts with the module name as the release name and reconciles
-the rendered Kubernetes objects. A service has an OCI `image`
-pinned by digest and an HTTP `port`. The operator configures a single
-workload namespace and image prefix for this stack. The single-service manifest and imperative application API remain available
-in separately authorized environments. The manifest has no schema version.
-Kosm ignores a legacy top-level `version` key.
+The root `kosm.toml` contains one top-level table per component. The
+table name identifies the component. A table with an OCI `image` pinned by
+digest and an HTTP `port` declares a service. Other tables declare platform
+modules.
+
+```toml
+[argo-cd]
+enabled = true
+
+[home]
+chart = "charts/home"
+namespace = "home"
+values = "deploy/home/values.yaml"
+```
+
+The `argo-cd` table selects the built-in Argo CD release, pinned in Kosm,
+and installs it into `argocd`. A custom module supplies a `path` to a
+local Kustomize directory or a local Helm `chart`, target `namespace`
+and optional `values` file from the same checkout. Kosm uses the table
+name as the Helm release name. Components are enabled by default. Setting
+`enabled = false` skips reconciliation of that table without deleting its
+resources.
+
+The operator configures a single workload namespace and image prefix for
+image-based services. The single-service manifest and imperative application
+API remain available in separately authorized environments. The manifest
+has no schema version. Kosm ignores a legacy top-level `version` key.
 
 Kosm fetches a fresh checkout for each job, validates the declaration, renders
 all modules, and applies modules in file order before services. It uses

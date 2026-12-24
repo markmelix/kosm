@@ -31,7 +31,7 @@ another secret store.
 ### Try Argo CD and an HTTP service
 
 Copy [the example kosm.toml](../../examples/platform/kosm.toml) into the root
-of a Git repository. The `argo-cd` entry selects the version of Argo CD
+of a Git repository. The `[argo-cd]` table selects the version of Argo CD
 pinned by Kosm and installs it into `argocd`. The service uses an immutable
 public OCI image. Use a disposable Kubernetes
 cluster for the example. Installing Argo CD's cluster roles and role

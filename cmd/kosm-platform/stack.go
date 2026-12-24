@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"slices"
 
 	"github.com/BurntSushi/toml"
 	"github.com/markmelix/kosm/internal/api"
@@ -17,21 +16,23 @@ const manifestFile = "kosm.toml"
 var (
 	errUnknownField  = errors.New("unsupported stack field")
 	errInvalidModule = errors.New(
-		"expected a unique module name and a built-in module, local Kustomize path, or local Helm chart and namespace",
+		"expected a built-in module, local Kustomize path, or local Helm chart and namespace",
 	)
 	errInvalidImage = errors.New("expected an immutable OCI image for this service")
 	errInvalidPort  = errors.New("port must be between 1 and 65535")
 	errImagePrefix  = errors.New("KOSM_STACK_IMAGE_PREFIX is required for stacks with services")
+	helmReleaseName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$`)
 	imageRef        = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$`)
 )
 
 type stack struct {
-	Services map[string]service `toml:"services"`
-	Modules  []module           `toml:"modules"`
+	Services map[string]service
+	Modules  []module
 }
 
 type module struct {
-	Name           string `toml:"name"`
+	Name           string `toml:"-"`
+	Enabled        *bool  `toml:"enabled"`
 	Path           string `toml:"path"`
 	Chart          string `toml:"chart"`
 	Namespace      string `toml:"namespace"`
@@ -40,40 +41,82 @@ type module struct {
 }
 
 type service struct {
-	Image string `json:"image" toml:"image"`
-	Port  int    `json:"port"  toml:"port"`
+	Enabled *bool  `json:"-"     toml:"enabled"`
+	Image   string `json:"image" toml:"image"`
+	Port    int    `json:"port"  toml:"port"`
 }
 
 func readStack(file, imagePrefix string) (stack, error) {
-	var stack stack
+	var tables map[string]toml.Primitive
 
-	metadata, err := toml.DecodeFile(file, &stack)
+	metadata, err := toml.DecodeFile(file, &tables)
 	if err != nil {
-		return stack, fmt.Errorf("decode stack: %w", err)
+		return stack{}, fmt.Errorf("decode stack: %w", err)
+	}
+
+	config, err := decodeStack(&metadata, tables)
+	if err != nil {
+		return config, err
 	}
 
 	if key := appmanifest.UnsupportedField(metadata); key != nil {
-		return stack, fmt.Errorf("%w: %s", errUnknownField, key)
+		return config, fmt.Errorf("%w: %s", errUnknownField, key)
 	}
 
-	err = validateModules(stack.Modules)
-	if err != nil {
-		return stack, err
-	}
-
-	return stack, validateServices(stack.Services, imagePrefix)
+	return config, validateServices(config.Services, imagePrefix)
 }
 
-func validateModules(modules []module) error {
-	names := make([]string, 0, len(modules))
+func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (stack, error) {
+	config := stack{Services: make(map[string]service), Modules: nil}
 
-	for _, module := range modules {
-		if !api.ValidName(module.Name) || slices.Contains(names, module.Name) ||
-			!module.validSource() {
-			return fmt.Errorf("module %q: %w", module.Name, errInvalidModule)
+	for _, key := range metadata.Keys() {
+		name := key[0]
+		table, pending := tables[name]
+		if !pending || name == "version" {
+			continue
 		}
 
-		names = append(names, module.Name)
+		delete(tables, name)
+
+		err := config.decodeComponent(metadata, name, table)
+		if err != nil {
+			return config, fmt.Errorf("component %q: %w", name, err)
+		}
+	}
+
+	return config, nil
+}
+
+func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml.Primitive) error {
+	if metadata.IsDefined(name, "image") || metadata.IsDefined(name, "port") {
+		var service service
+
+		err := metadata.PrimitiveDecode(table, &service)
+		if err != nil {
+			return fmt.Errorf("decode service: %w", err)
+		}
+
+		if service.Enabled == nil || *service.Enabled {
+			s.Services[name] = service
+		}
+
+		return nil
+	}
+
+	var module module
+
+	err := metadata.PrimitiveDecode(table, &module)
+	if err != nil {
+		return fmt.Errorf("decode module: %w", err)
+	}
+
+	module.Name = name
+	if !module.validSource() {
+		return errInvalidModule
+	}
+
+	if module.Enabled == nil || *module.Enabled {
+		s.Modules = append(s.Modules, module)
 	}
 
 	return nil
@@ -81,7 +124,8 @@ func validateModules(modules []module) error {
 
 func (m module) validSource() bool {
 	if m.Chart != "" {
-		return m.Path == "" && m.Namespace != "" && filepath.IsLocal(m.Chart) &&
+		return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
+			m.Namespace != "" && filepath.IsLocal(m.Chart) &&
 			filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
 	}
 

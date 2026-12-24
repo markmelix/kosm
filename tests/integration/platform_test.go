@@ -17,9 +17,9 @@ func testPlatform(t *testing.T) {
 	image := build(t, name)
 	run(t, "go", "-C", "../..", "build", "-o", binary, "./cmd/kosm-platform")
 
-	stack := fmt.Sprintf(`[[modules]]
-name = "argo-cd"
-[services.%s]
+	stack := fmt.Sprintf(`[argo-cd]
+enabled = true
+[%s]
 image = %q
 port = 8080
 `, name, image)

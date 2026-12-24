@@ -14,7 +14,7 @@ func TestServiceManifest(t *testing.T) {
 	const namespace = "workloads"
 	const image = "registry.example/apps/hello@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-	input := map[string]service{"hello": {Image: image, Port: 8080}}
+	input := map[string]service{"hello": {Enabled: nil, Image: image, Port: 8080}}
 	manifests, err := appendServices(nil, input, namespace)
 	if err != nil {
 		t.Fatal(err)
