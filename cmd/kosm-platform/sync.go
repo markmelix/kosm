@@ -36,8 +36,10 @@ type settings struct {
 }
 
 type manifest struct {
-	name string
-	data []byte
+	name           string
+	namespace      string
+	data           []byte
+	forceConflicts bool
 }
 
 func syncStack(ctx context.Context, config settings) error {
@@ -123,23 +125,63 @@ func renderStack(ctx context.Context, config settings, dir string) ([]manifest, 
 
 	manifests := make([]manifest, 0, len(stack.Modules)+len(stack.Services))
 	for _, module := range stack.Modules {
-		path, err := checkoutPath(dir, module.Path)
-		if err != nil {
-			return nil, fmt.Errorf("module %s: %w", module.Name, err)
-		}
-
-		render := exec.CommandContext(ctx, "kubectl")
-		render.Args = append(render.Args, "kustomize", path)
-
-		data, err := command(render, nil)
+		data, err := renderModule(ctx, dir, module)
 		if err != nil {
 			return nil, fmt.Errorf("render module %s: %w", module.Name, err)
 		}
 
-		manifests = append(manifests, manifest{name: module.Name, data: data})
+		manifests = append(manifests, manifest{
+			name:           module.Name,
+			namespace:      module.Namespace,
+			data:           data,
+			forceConflicts: module.ForceConflicts,
+		})
 	}
 
 	return appendServices(manifests, stack.Services, config.namespace)
+}
+
+func renderModule(ctx context.Context, dir string, module module) ([]byte, error) {
+	if module.Chart != "" {
+		return renderChart(ctx, dir, module)
+	}
+
+	path, err := checkoutPath(dir, module.Path)
+	if err != nil {
+		return nil, err
+	}
+
+	render := exec.CommandContext(ctx, "kubectl")
+	render.Args = append(render.Args, "kustomize", path)
+
+	return command(render, nil)
+}
+
+func renderChart(ctx context.Context, dir string, module module) ([]byte, error) {
+	chart, err := checkoutPath(dir, module.Chart)
+	if err != nil {
+		return nil, err
+	}
+
+	render := exec.CommandContext(ctx, "helm")
+	render.Args = append(
+		render.Args,
+		"template",
+		module.Name,
+		chart,
+		"--namespace="+module.Namespace,
+	)
+
+	if module.Values != "" {
+		values, err := checkoutPath(dir, module.Values)
+		if err != nil {
+			return nil, err
+		}
+
+		render.Args = append(render.Args, "--values="+values)
+	}
+
+	return command(render, nil)
 }
 
 func validateTarget(config settings, stack stack) error {
@@ -205,7 +247,10 @@ func appendServices(
 			return nil, fmt.Errorf("encode service %s: %w", name, err)
 		}
 
-		manifests = append(manifests, manifest{name: name, data: data})
+		manifests = append(
+			manifests,
+			manifest{name: name, namespace: namespace, data: data, forceConflicts: false},
+		)
 	}
 
 	return manifests, nil
@@ -213,8 +258,25 @@ func appendServices(
 
 func applyStack(ctx context.Context, manifests []manifest) error {
 	for _, manifest := range manifests {
-		output, err := command(exec.CommandContext(ctx, "kubectl", "apply", "--server-side",
-			"--field-manager="+fieldManager, "-f", "-"), manifest.data)
+		apply := exec.CommandContext(ctx, "kubectl")
+		apply.Args = append(
+			apply.Args,
+			"apply",
+			"--server-side",
+			"--field-manager="+fieldManager,
+			"-f",
+			"-",
+		)
+
+		if manifest.namespace != "" {
+			apply.Args = append(apply.Args, "--namespace="+manifest.namespace)
+		}
+
+		if manifest.forceConflicts {
+			apply.Args = append(apply.Args, "--force-conflicts")
+		}
+
+		output, err := command(apply, manifest.data)
 		if err != nil {
 			return fmt.Errorf("apply %s: %w", manifest.name, err)
 		}

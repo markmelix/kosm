@@ -20,8 +20,7 @@ func testPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stack := fmt.Sprintf(`version = 2
-[[modules]]
+	stack := fmt.Sprintf(`[[modules]]
 name = "argo-cd"
 path = "argocd"
 [services.%s]

@@ -14,8 +14,6 @@ later and [just](https://github.com/casey/just) installed. The command builds
 Create `kosm.toml` next to your `Dockerfile`:
 
 ```toml
-version = 1
-
 [service]
 name = "hello"
 port = 8080
@@ -85,7 +83,6 @@ Set `retention = "delete"` when first requesting a disposable database.
 | CLI                               | Public releases use [SemVer](https://semver.org/) tags such as `v0.1.0`.                                              |
 | API implementation and controller | Builds from `main` are identified by their source commit and image digests.                                           |
 | HTTP API                          | The URL prefix, currently `/v1`, identifies the CLI–server protocol. Breaking changes require a new protocol version. |
-| App manifest                      | The `version` field, currently `1`, identifies the format of `kosm.toml`.                                             |
 
 ### License
 

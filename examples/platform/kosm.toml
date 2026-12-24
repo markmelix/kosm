@@ -1,5 +1,3 @@
-version = 2
-
 [[modules]]
 name = "argo-cd"
 path = "argocd"

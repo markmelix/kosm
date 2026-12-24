@@ -20,7 +20,6 @@ type Manifest struct {
 		Cluster   string `toml:"cluster"`
 		Retention string `toml:"retention"`
 	} `toml:"postgres"`
-	Version int `toml:"version"`
 	Service struct {
 		Domain string `toml:"domain"`
 		Name   string `toml:"name"`
@@ -33,7 +32,6 @@ var (
 		"postgres requires a cluster name and a retain or delete policy",
 	)
 	errUnknownManifestField = errors.New("unsupported field")
-	errManifestVersion      = errors.New("manifest version must be 1")
 	errServicePort          = errors.New("service port must be between 1 and 65535")
 	errDomain               = errors.New("domain must be a lowercase DNS hostname")
 )
@@ -46,12 +44,8 @@ func Parse(file string, input io.Reader) (Manifest, error) {
 		return config, fmt.Errorf("decode manifest: %w", err)
 	}
 
-	if keys := metadata.Undecoded(); len(keys) != 0 {
-		return config, fmt.Errorf("%s: %w %s", file, errUnknownManifestField, keys[0])
-	}
-
-	if config.Version != 1 {
-		return config, errManifestVersion
+	if key := UnsupportedField(metadata); key != nil {
+		return config, fmt.Errorf("%s: %w %s", file, errUnknownManifestField, key)
 	}
 
 	if !api.ValidName(config.Service.Name) {
@@ -79,4 +73,16 @@ func Parse(file string, input io.Reader) (Manifest, error) {
 	}
 
 	return config, nil
+}
+
+func UnsupportedField(metadata toml.MetaData) toml.Key {
+	for _, key := range metadata.Undecoded() {
+		if len(key) == 1 && key[0] == "version" {
+			continue
+		}
+
+		return key
+	}
+
+	return nil
 }

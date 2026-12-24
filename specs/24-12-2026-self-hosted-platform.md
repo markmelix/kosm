@@ -15,20 +15,24 @@ reconciles an image-backed test service without Socrat Cloud. Cluster creation,
 production adoption, private Git sources and developer environments are
 separate slices.
 
-### Stack version 2
+### Stack declaration
 
 The root `kosm.toml` contains an ordered list of `[[modules]]` and named
-`[services.NAME]` tables. A module has a unique `name` and a `path` to a
-Kustomize directory within the same checkout. A service has an OCI `image`
+`[services.NAME]` tables. A module has a unique `name`. It selects either a
+`path` to a local Kustomize directory or a local Helm `chart`, a target
+`namespace` and an optional `values` file from the same checkout. Kosm
+renders Helm charts with the module name as the release name and reconciles
+the rendered Kubernetes objects. A service has an OCI `image`
 pinned by digest and an HTTP `port`. The operator configures a single
-workload namespace and image prefix for this stack. The existing version 1
-manifest and imperative application API remain available in separately
-authorized environments.
+workload namespace and image prefix for this stack. The single-service manifest and imperative application API remain available
+in separately authorized environments. The manifest has no schema version.
+Kosm ignores a legacy top-level `version` key.
 
 Kosm fetches a fresh checkout for each job, validates the declaration, renders
 all modules, and applies modules in file order before services. It uses
 server-side apply under `kosm-platform` with conflicts surfaced as job
-failures. There is no object pruning. If an apply fails after a write, the
+failures by default. A module may set `force_conflicts = true` to take over
+the fields it declares after the former reconciler has been stopped. There is no object pruning. If an apply fails after a write, the
 next run retries from Git. An applied commit in the job log means Kubernetes
 accepted the writes. Use the individual controllers' status to check rollout
 readiness. Revert through Git to recover the prior declaration. Deletion or

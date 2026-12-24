@@ -9,18 +9,15 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/markmelix/kosm/internal/api"
+	appmanifest "github.com/markmelix/kosm/internal/manifest"
 )
 
-const (
-	manifestFile = "kosm.toml"
-	stackVersion = 2
-)
+const manifestFile = "kosm.toml"
 
 var (
-	errVersion       = errors.New("stack version must be 2")
 	errUnknownField  = errors.New("unsupported stack field")
 	errInvalidModule = errors.New(
-		"expected a unique module name and a repository-relative kustomization directory",
+		"expected a unique name and either a local kustomization path or a local Helm chart and namespace",
 	)
 	errInvalidImage = errors.New("expected an immutable OCI image for this service")
 	errInvalidPort  = errors.New("port must be between 1 and 65535")
@@ -31,12 +28,15 @@ var (
 type stack struct {
 	Services map[string]service `toml:"services"`
 	Modules  []module           `toml:"modules"`
-	Version  int                `toml:"version"`
 }
 
 type module struct {
-	Name string `toml:"name"`
-	Path string `toml:"path"`
+	Name           string `toml:"name"`
+	Path           string `toml:"path"`
+	Chart          string `toml:"chart"`
+	Namespace      string `toml:"namespace"`
+	Values         string `toml:"values"`
+	ForceConflicts bool   `toml:"force_conflicts"`
 }
 
 type service struct {
@@ -52,12 +52,8 @@ func readStack(file, imagePrefix string) (stack, error) {
 		return stack, fmt.Errorf("decode stack: %w", err)
 	}
 
-	if unknown := metadata.Undecoded(); len(unknown) != 0 {
-		return stack, fmt.Errorf("%w: %s", errUnknownField, unknown[0])
-	}
-
-	if stack.Version != stackVersion {
-		return stack, errVersion
+	if key := appmanifest.UnsupportedField(metadata); key != nil {
+		return stack, fmt.Errorf("%w: %s", errUnknownField, key)
 	}
 
 	err = validateModules(stack.Modules)
@@ -73,7 +69,7 @@ func validateModules(modules []module) error {
 
 	for _, module := range modules {
 		if !api.ValidName(module.Name) || slices.Contains(names, module.Name) ||
-			!filepath.IsLocal(module.Path) || filepath.Clean(module.Path) == "." {
+			!module.validSource() {
 			return fmt.Errorf("module %q: %w", module.Name, errInvalidModule)
 		}
 
@@ -81,6 +77,16 @@ func validateModules(modules []module) error {
 	}
 
 	return nil
+}
+
+func (m module) validSource() bool {
+	if m.Chart != "" {
+		return m.Path == "" && m.Namespace != "" && filepath.IsLocal(m.Chart) &&
+			filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
+	}
+
+	return m.Namespace == "" && m.Values == "" && filepath.IsLocal(m.Path) &&
+		filepath.Clean(m.Path) != "."
 }
 
 func validateServices(services map[string]service, imagePrefix string) error {
