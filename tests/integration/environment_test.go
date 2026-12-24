@@ -37,6 +37,9 @@ func TestIntegration(t *testing.T) {
 	t.Run("API", testAPI)
 	t.Run("RejectWrongRepository", testWrongRepository)
 	t.Run("ServiceLifecycle", testServiceLifecycle)
+	if cluster != "" {
+		t.Run("GitManagedPlatform", testPlatform)
+	}
 }
 
 func TestE2E(t *testing.T) {

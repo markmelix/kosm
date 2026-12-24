@@ -1,0 +1,240 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/markmelix/kosm/internal/api"
+)
+
+const fieldManager = "kosm-platform"
+
+var (
+	errSource = errors.New(
+		"stack repository must be a public HTTPS Git URL and a branch is required",
+	)
+	errNamespace    = errors.New("KOSM_STACK_NAMESPACE is required for stacks with services")
+	errCheckoutPath = errors.New("path resolves outside the Git checkout")
+)
+
+type settings struct {
+	repository  string
+	branch      string
+	namespace   string
+	imagePrefix string
+}
+
+type manifest struct {
+	name string
+	data []byte
+}
+
+func syncStack(ctx context.Context, config settings) error {
+	err := config.validateSource()
+	if err != nil {
+		return err
+	}
+
+	dir, err := os.MkdirTemp("", "kosm-stack-")
+	if err != nil {
+		return fmt.Errorf("create checkout directory: %w", err)
+	}
+
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	revision, err := checkout(ctx, config, dir)
+	if err != nil {
+		return err
+	}
+
+	log.Printf("Reconciling stack at %s", revision)
+
+	manifests, err := renderStack(ctx, config, dir)
+	if err != nil {
+		return err
+	}
+
+	err = applyStack(ctx, manifests)
+	if err != nil {
+		return err
+	}
+
+	log.Printf("Applied stack at %s", revision)
+
+	return nil
+}
+
+func (config settings) validateSource() error {
+	repository, err := url.Parse(config.repository)
+	if err != nil || repository.Scheme != "https" || repository.Hostname() == "" ||
+		repository.User != nil || repository.RawQuery != "" || repository.Fragment != "" ||
+		config.branch == "" {
+		return errSource
+	}
+
+	return nil
+}
+
+func checkout(ctx context.Context, config settings, dir string) (string, error) {
+	clone := exec.CommandContext(ctx, "git")
+	clone.Args = append(clone.Args, "clone", "--quiet", "--depth=1", "--no-tags",
+		"--single-branch", "--branch="+config.branch, "--", config.repository, dir)
+
+	_, err := command(clone, nil)
+	if err != nil {
+		return "", err
+	}
+
+	head := exec.CommandContext(ctx, "git")
+	head.Dir = dir
+	head.Args = append(head.Args, "rev-parse", "HEAD")
+
+	revision, err := command(head, nil)
+
+	return strings.TrimSpace(string(revision)), err
+}
+
+func renderStack(ctx context.Context, config settings, dir string) ([]manifest, error) {
+	file, err := checkoutPath(dir, manifestFile)
+	if err != nil {
+		return nil, err
+	}
+
+	stack, err := readStack(file, config.imagePrefix)
+	if err != nil {
+		return nil, err
+	}
+
+	err = validateTarget(config, stack)
+	if err != nil {
+		return nil, err
+	}
+
+	manifests := make([]manifest, 0, len(stack.Modules)+len(stack.Services))
+	for _, module := range stack.Modules {
+		path, err := checkoutPath(dir, module.Path)
+		if err != nil {
+			return nil, fmt.Errorf("module %s: %w", module.Name, err)
+		}
+
+		render := exec.CommandContext(ctx, "kubectl")
+		render.Args = append(render.Args, "kustomize", path)
+
+		data, err := command(render, nil)
+		if err != nil {
+			return nil, fmt.Errorf("render module %s: %w", module.Name, err)
+		}
+
+		manifests = append(manifests, manifest{name: module.Name, data: data})
+	}
+
+	return appendServices(manifests, stack.Services, config.namespace)
+}
+
+func validateTarget(config settings, stack stack) error {
+	if len(stack.Services) == 0 {
+		return nil
+	}
+
+	if config.namespace == "" {
+		return errNamespace
+	}
+
+	if config.imagePrefix == "" {
+		return errImagePrefix
+	}
+
+	return nil
+}
+
+func checkoutPath(dir, relative string) (string, error) {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve checkout: %w", err)
+	}
+
+	path, err := filepath.EvalSymlinks(filepath.Join(root, relative))
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", relative, err)
+	}
+
+	location, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(location) {
+		return "", fmt.Errorf("%s: %w", relative, errCheckoutPath)
+	}
+
+	return path, nil
+}
+
+type serviceManifest struct {
+	APIVersion string  `json:"apiVersion"`
+	Kind       string  `json:"kind"`
+	Metadata   target  `json:"metadata"`
+	Spec       service `json:"spec"`
+}
+
+type target struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+}
+
+func appendServices(
+	manifests []manifest,
+	services map[string]service,
+	namespace string,
+) ([]manifest, error) {
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		data, err := json.Marshal(serviceManifest{
+			APIVersion: api.Version,
+			Kind:       api.Kind,
+			Metadata:   target{Name: name, Namespace: namespace},
+			Spec:       services[name],
+		})
+		if err != nil {
+			return nil, fmt.Errorf("encode service %s: %w", name, err)
+		}
+
+		manifests = append(manifests, manifest{name: name, data: data})
+	}
+
+	return manifests, nil
+}
+
+func applyStack(ctx context.Context, manifests []manifest) error {
+	for _, manifest := range manifests {
+		output, err := command(exec.CommandContext(ctx, "kubectl", "apply", "--server-side",
+			"--field-manager="+fieldManager, "-f", "-"), manifest.data)
+		if err != nil {
+			return fmt.Errorf("apply %s: %w", manifest.name, err)
+		}
+
+		log.Print(strings.TrimSpace(string(output)))
+	}
+
+	return nil
+}
+
+func command(cmd *exec.Cmd, input []byte) ([]byte, error) {
+	var stderr bytes.Buffer
+
+	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stderr = &stderr
+
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w: %s", cmd.Args[0], err, strings.TrimSpace(stderr.String()))
+	}
+
+	return output, nil
+}
