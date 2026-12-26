@@ -254,7 +254,18 @@ func renderChart(ctx context.Context, dir string, module module) ([]byte, error)
 		render.Args = append(render.Args, "--values="+values)
 	}
 
-	return command(render, nil)
+	if module.ChartSettings == nil {
+		return command(render, nil)
+	}
+
+	input, err := json.Marshal(module.ChartSettings)
+	if err != nil {
+		return nil, fmt.Errorf("encode component chart settings: %w", err)
+	}
+
+	render.Args = append(render.Args, "--values=-")
+
+	return command(render, input)
 }
 
 func validateTarget(config settings, stack stack) error {

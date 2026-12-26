@@ -8,7 +8,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/markmelix/kosm/internal/api"
-	appmanifest "github.com/markmelix/kosm/internal/manifest"
 )
 
 const manifestFile = "kosm.toml"
@@ -31,20 +30,21 @@ type stack struct {
 }
 
 type module struct {
-	Name        string             `toml:"-"`
-	Enabled     *bool              `toml:"enabled"`
-	Path        string             `toml:"path"`
-	Manifest    string             `toml:"manifest"`
-	Chart       string             `toml:"chart"`
-	Namespace   string             `toml:"namespace"`
-	Values      string             `toml:"values"`
-	ArgoValues  map[string]any     `toml:"-"`
-	Argo        *argoSettings      `toml:"-"`
-	URL         string             `toml:"url"`
-	ValuesFiles []string           `toml:"values_files"`
-	SkipHooks   bool               `toml:"skip_hooks"`
-	Identity    *authentikSettings `toml:"-"`
-	Glob        bool               `toml:"-"`
+	Name          string             `toml:"-"`
+	Enabled       *bool              `toml:"enabled"`
+	Path          string             `toml:"path"`
+	Manifest      string             `toml:"manifest"`
+	Chart         string             `toml:"chart"`
+	Namespace     string             `toml:"namespace"`
+	Values        string             `toml:"values"`
+	ArgoValues    map[string]any     `toml:"-"`
+	Argo          *argoSettings      `toml:"-"`
+	URL           string             `toml:"url"`
+	ValuesFiles   []string           `toml:"values_files"`
+	SkipHooks     bool               `toml:"skip_hooks"`
+	Identity      *authentikSettings `toml:"-"`
+	Glob          bool               `toml:"-"`
+	ChartSettings map[string]any     `toml:"-"`
 }
 
 type service struct {
@@ -66,8 +66,9 @@ func readStack(file, imagePrefix string) (stack, error) {
 		return config, err
 	}
 
-	if key := appmanifest.UnsupportedField(metadata); key != nil {
-		return config, fmt.Errorf("%w: %s", errUnknownField, key)
+	err = validateStackFields(metadata)
+	if err != nil {
+		return config, err
 	}
 
 	err = config.linkArgo()
@@ -76,6 +77,22 @@ func readStack(file, imagePrefix string) (stack, error) {
 	}
 
 	return config, validateServices(config.Services, imagePrefix)
+}
+
+func validateStackFields(metadata toml.MetaData) error {
+	for _, key := range metadata.Undecoded() {
+		if len(key) == 1 && key[0] == "version" {
+			continue
+		}
+
+		if isNativeChartSetting(key) {
+			continue
+		}
+
+		return fmt.Errorf("%w: %s", errUnknownField, key)
+	}
+
+	return nil
 }
 
 func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (stack, error) {
@@ -106,6 +123,10 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 
 	if name == authentikComponent {
 		return s.decodeAuthentik(metadata, table)
+	}
+
+	if name == harborComponent || name == rancherComponent {
+		return s.decodeNativeChart(metadata, name, table)
 	}
 
 	if metadata.IsDefined(name, "image") || metadata.IsDefined(name, "port") {
