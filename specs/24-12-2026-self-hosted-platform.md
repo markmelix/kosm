@@ -40,8 +40,9 @@ Authentik component declares its URL, Kosm derives the Argo OIDC issuer
 and references its existing client Secret. Kosm registers the OAuth client and application in Authentik. When adopting,
 it reuses the client ID from the running Argo CD ConfigMap and the Kubernetes
 Secret. It refuses to overwrite an existing provider with a different
-credential or callback. An `[argo-cd.NAME]` table declares a delegated Application
-through its `manifest` path. Kosm waits for the Application CRD before
+credential or callback. Set `apps = "deploy/argocd/apps/*"` under `[argo-cd]` to select the
+Application manifests with a local glob. Explicit Application tables also
+support single-file delegation. Kosm waits for the Application CRD before
 applying those declarations. Disabling Argo CD also skips its Applications. A custom module supplies a `manifest` file or directory, a `path` to a
 local Kustomize directory, or a local Helm `chart`, target `namespace`
 and optional `values` file from the same checkout. A Helm module can set
@@ -74,8 +75,9 @@ enabled = true
 
 With the built-in chart, Kosm creates the runtime credentials in a Kubernetes
 Secret, deploys Authentik and installs its bundled PostgreSQL. The cluster
-must have persistent storage. An operator can select a local chart and
-existing database settings to adopt a production deployment. In that case
+must have persistent storage. Declare the existing database host and its Secret references to adopt
+a production deployment. Kosm translates the module settings into the
+official Helm chart and loads the declared blueprint and UI assets. In that case
 Kosm preserves the existing runtime Secrets and database.
 
 Declare the HTTPS Authentik URL and the Argo CD host to link the components.

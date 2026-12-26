@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"os/exec"
+	"path"
+	"path/filepath"
 	"slices"
 
 	"github.com/BurntSushi/toml"
@@ -33,13 +35,17 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 	argo.Name = argoCD
 	argo.Namespace = argoNamespace
 	var settings argoSettings
+	var appPattern string
 	applications := make([]module, 0, len(fields))
 
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		value := fields[name]
-		if name == argoEnabledKey {
+		switch name {
+		case argoEnabledKey:
 			err = metadata.PrimitiveDecode(value, &argo.Enabled)
-		} else {
+		case "apps":
+			err = metadata.PrimitiveDecode(value, &appPattern)
+		default:
 			applications, err = decodeArgoEntry(metadata, &settings, name, value, applications)
 		}
 
@@ -50,12 +56,38 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 
 	argo.Argo = &settings
 
+	if appPattern != "" {
+		source, err := argoApplicationGlob(appPattern, len(applications))
+		if err != nil {
+			return err
+		}
+
+		applications = append(applications, source)
+	}
+
 	if argo.Enabled == nil || *argo.Enabled {
 		s.Modules = append(s.Modules, argo)
 		s.Modules = append(s.Modules, applications...)
 	}
 
 	return nil
+}
+
+func argoApplicationGlob(pattern string, explicitApps int) (module, error) {
+	_, err := path.Match(pattern, "")
+	if err != nil || !filepath.IsLocal(pattern) || explicitApps != 0 {
+		return module{}, fmt.Errorf(
+			"%w: apps must be a local glob and cannot be mixed with Application tables",
+			errInvalidModule,
+		)
+	}
+
+	var source module
+	source.Name = argoCD + ".apps"
+	source.Manifest = pattern
+	source.Glob = true
+
+	return source, nil
 }
 
 func decodeArgoEntry(

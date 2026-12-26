@@ -31,18 +31,20 @@ type stack struct {
 }
 
 type module struct {
-	Name        string         `toml:"-"`
-	Enabled     *bool          `toml:"enabled"`
-	Path        string         `toml:"path"`
-	Manifest    string         `toml:"manifest"`
-	Chart       string         `toml:"chart"`
-	Namespace   string         `toml:"namespace"`
-	Values      string         `toml:"values"`
-	ArgoValues  map[string]any `toml:"-"`
-	Argo        *argoSettings  `toml:"-"`
-	URL         string         `toml:"url"`
-	ValuesFiles []string       `toml:"values_files"`
-	SkipHooks   bool           `toml:"skip_hooks"`
+	Name        string             `toml:"-"`
+	Enabled     *bool              `toml:"enabled"`
+	Path        string             `toml:"path"`
+	Manifest    string             `toml:"manifest"`
+	Chart       string             `toml:"chart"`
+	Namespace   string             `toml:"namespace"`
+	Values      string             `toml:"values"`
+	ArgoValues  map[string]any     `toml:"-"`
+	Argo        *argoSettings      `toml:"-"`
+	URL         string             `toml:"url"`
+	ValuesFiles []string           `toml:"values_files"`
+	SkipHooks   bool               `toml:"skip_hooks"`
+	Identity    *authentikSettings `toml:"-"`
+	Glob        bool               `toml:"-"`
 }
 
 type service struct {
@@ -100,6 +102,10 @@ func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (sta
 func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml.Primitive) error {
 	if name == argoCD {
 		return s.decodeArgo(metadata, table)
+	}
+
+	if name == authentikComponent {
+		return s.decodeAuthentik(metadata, table)
 	}
 
 	if metadata.IsDefined(name, "image") || metadata.IsDefined(name, "port") {

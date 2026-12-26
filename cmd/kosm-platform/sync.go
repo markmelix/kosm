@@ -187,7 +187,7 @@ func renderStack(
 
 func renderModule(ctx context.Context, dir string, module module) ([]byte, error) {
 	if module.builtinAuthentik() {
-		return renderAuthentik(ctx, module)
+		return renderAuthentik(ctx, dir, module)
 	}
 
 	if module.Name == argoCD {
@@ -196,6 +196,10 @@ func renderModule(ctx context.Context, dir string, module module) ([]byte, error
 
 	if module.Chart != "" {
 		return renderChart(ctx, dir, module)
+	}
+
+	if module.Glob {
+		return readManifestGlob(dir, module.Manifest)
 	}
 
 	if module.Manifest != "" {

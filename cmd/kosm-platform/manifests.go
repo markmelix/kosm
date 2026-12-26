@@ -64,3 +64,45 @@ func isYAML(path string) bool {
 
 	return extension == ".yaml" || extension == ".yml"
 }
+
+func readManifestGlob(dir, pattern string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open manifest glob: %w", err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	matches, err := fs.Glob(root.FS(), pattern)
+	if err != nil {
+		return nil, fmt.Errorf("match manifest glob: %w", err)
+	}
+
+	var rendered bytes.Buffer
+	for _, file := range matches {
+		if !isYAML(file) {
+			continue
+		}
+
+		entry, err := fs.Stat(root.FS(), file)
+		if err != nil {
+			return nil, fmt.Errorf("stat manifest glob match: %w", err)
+		}
+		if !entry.Mode().IsRegular() {
+			continue
+		}
+
+		data, err := readManifests(dir, file)
+		if err != nil {
+			return nil, err
+		}
+
+		rendered.Write(data)
+	}
+
+	if rendered.Len() == 0 {
+		return nil, errEmptyManifests
+	}
+
+	return rendered.Bytes(), nil
+}

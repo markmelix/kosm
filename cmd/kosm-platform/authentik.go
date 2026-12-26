@@ -26,36 +26,7 @@ var (
 )
 
 func (m *module) configureSource() error {
-	if m.Name == authentikComponent {
-		return m.configureAuthentik()
-	}
-
 	if m.URL != "" || !m.validSource() {
-		return errInvalidModule
-	}
-
-	return nil
-}
-
-func (m *module) configureAuthentik() error {
-	if m.URL != "" && !validAuthentikOrigin(m.URL) {
-		return errAuthentikURL
-	}
-
-	if m.Namespace == "" {
-		m.Namespace = defaultIdentityNamespace
-	}
-
-	if m.builtinAuthentik() {
-		if m.Path != "" || m.Manifest != "" || m.Values != "" || len(m.ValuesFiles) != 0 ||
-			m.SkipHooks {
-			return errInvalidModule
-		}
-
-		return nil
-	}
-
-	if !m.validChart() {
 		return errInvalidModule
 	}
 
@@ -71,12 +42,12 @@ func validAuthentikOrigin(raw string) bool {
 }
 
 func (m *module) builtinAuthentik() bool {
-	return m.Name == authentikComponent && m.Chart == ""
+	return m.Identity != nil
 }
 
 func prepareAuthentik(ctx context.Context, stack stack) error {
 	for _, m := range stack.Modules {
-		if m.builtinAuthentik() {
+		if m.builtinAuthentik() && m.Identity.Database.Host == "" {
 			return initializeAuthentik(ctx, m.Namespace)
 		}
 	}
@@ -136,7 +107,7 @@ func ensureAuthentikCredentials(ctx context.Context, namespace string) error {
 			argoNameKey: authentikRuntime, "namespace": namespace,
 			"labels": map[string]string{"platform.kosm.io/bootstrap": authentikComponent},
 		},
-		"type": "Opaque",
+		typeKey: "Opaque",
 		"stringData": map[string]string{
 			"AUTHENTIK_SECRET_KEY":           rand.Text() + rand.Text(),
 			"AUTHENTIK_BOOTSTRAP_PASSWORD":   rand.Text(),
@@ -159,29 +130,41 @@ func ensureAuthentikCredentials(ctx context.Context, namespace string) error {
 	return nil
 }
 
-func renderAuthentik(ctx context.Context, component module) ([]byte, error) {
+func renderAuthentik(ctx context.Context, dir string, component module) ([]byte, error) {
 	values := map[string]any{
 		authentikComponent: map[string]any{
-			"existingSecret": map[string]string{"secretName": authentikRuntime},
-			"postgresql": map[string]string{
+			existingSecretKey: map[string]string{secretNameKey: authentikRuntime},
+			postgresqlKey: map[string]string{
 				"host": "authentik-postgresql",
 				"user": authentikComponent,
 				"name": authentikComponent,
 			},
 		},
-		"postgresql": map[string]any{
-			"enabled": true,
+		postgresqlKey: map[string]any{
+			argoEnabledKey: true,
 			"auth": map[string]string{
-				"existingSecret": authentikRuntime,
-				"username":       "authentik",
-				"database":       "authentik",
+				existingSecretKey: authentikRuntime,
+				"username":        "authentik",
+				"database":        "authentik",
 			},
 		},
 	}
 	if component.URL != "" {
 		endpoint, _ := url.Parse(component.URL)
-		values["server"] = map[string]any{
-			"ingress": map[string]any{"enabled": true, "hosts": []string{endpoint.Hostname()}},
+		values[serverKey] = map[string]any{
+			"ingress": map[string]any{
+				argoEnabledKey: true,
+				hostsKey:       []string{endpoint.Hostname()},
+			},
+		}
+	}
+
+	if component.Identity.Database.Host != "" {
+		var err error
+
+		values, err = component.Identity.existingValues(dir)
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -194,5 +177,18 @@ func renderAuthentik(ctx context.Context, component module) ([]byte, error) {
 	render.Args = append(render.Args, "template", authentikComponent, authentikComponent,
 		"--repo="+authentikRepo, "--namespace="+component.Namespace, "--values=-")
 
-	return command(render, input)
+	if component.Identity.Version != "" {
+		render.Args = append(render.Args, "--version="+component.Identity.Version)
+	}
+
+	data, err := command(render, input)
+	if err != nil {
+		return nil, err
+	}
+
+	if component.Identity.Database.Host != "" {
+		return preserveAuthentikPolicy(ctx, data, component.Identity)
+	}
+
+	return data, nil
 }

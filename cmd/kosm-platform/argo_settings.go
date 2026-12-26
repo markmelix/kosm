@@ -100,7 +100,7 @@ func (a argoSettings) helmValues(authentikURL string) (map[string]any, error) {
 		"notifications":   "notifications",
 		"redis":           "redis",
 		"repository":      "repoServer",
-		"server":          "server",
+		serverKey:         serverKey,
 	}
 	for name, workload := range a.Workloads {
 		key := workloadNames[name]
@@ -134,7 +134,7 @@ func (a argoSettings) configureArgoEndpoint(values map[string]any) {
 		return
 	}
 
-	server := argoMap(values, "server")
+	server := argoMap(values, serverKey)
 	ingress := map[string]any{
 		argoControllerKey: "generic", argoEnabledKey: true, "hostname": a.Host,
 		"ingressClassName": a.IngressClass, "tls": a.TLSIssuer != "",
@@ -151,7 +151,7 @@ func (a argoSettings) configureArgoEndpoint(values map[string]any) {
 
 	if a.IngressClass == "traefik" && a.TLSIssuer != "" {
 		server["service"] = map[string]any{
-			"type": "ClusterIP",
+			typeKey: "ClusterIP",
 			"annotations": map[string]string{
 				"traefik.ingress.kubernetes.io/service.serversscheme":    httpsScheme,
 				"traefik.ingress.kubernetes.io/service.serverstransport": "argocd-argocd-verified-tls@kubernetescrd",
@@ -322,7 +322,7 @@ func (w argoWorkload) helmValues() map[string]any {
 	}
 
 	if w.Memory != "" {
-		requests["memory"] = w.Memory
+		requests[memoryKey] = w.Memory
 	}
 
 	if len(requests) != 0 {
@@ -330,7 +330,7 @@ func (w argoWorkload) helmValues() map[string]any {
 	}
 
 	if w.MemoryMax != "" {
-		argoMap(values, "resources")["limits"] = map[string]string{"memory": w.MemoryMax}
+		argoMap(values, "resources")["limits"] = map[string]string{memoryKey: w.MemoryMax}
 	}
 
 	if len(w.Env) != 0 {
