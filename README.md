@@ -50,6 +50,26 @@ Run these commands from the directory containing `kosm.toml`.
 | `kosm rollback` | Restore the previous successful release. |
 | `kosm destroy`  | Remove the service.                      |
 
+### MCP
+
+Add `https://mcp.kosm.socrat.alchemmist.xyz/mcp` to your MCP client as a
+Streamable HTTP server and sign in with OAuth. In Codex CLI, add the server
+with Dynamic Client Registration (DCR) and complete sign-in in your browser.
+
+```sh
+codex mcp add kosm --url https://mcp.kosm.socrat.alchemmist.xyz/mcp --oauth-client-registration dcr
+```
+
+If you already added the server and sign-in failed with `invalid_client`
+and `client metadata document returned HTTP 403`, retry the login with DCR.
+
+```sh
+codex mcp login kosm --oauth-client-registration dcr
+```
+
+To find out what you can do through Kosm MCP, ask your agent directly. For
+example, ask “What can you do with Kosm MCP?”
+
 ### PostgreSQL
 
 If your operator has enabled PostgreSQL, add a binding in `kosm.toml` and set
