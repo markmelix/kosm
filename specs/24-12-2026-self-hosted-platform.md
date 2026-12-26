@@ -32,8 +32,11 @@ namespace = "home"
 values = "deploy/home/values.yaml"
 ```
 
-The `argo-cd` table selects the built-in Argo CD release, pinned in Kosm,
-and installs it into `argocd`. A custom module supplies a `manifests` file or directory, a `path` to a
+The `[argo-cd]` table selects the latest stable upstream Argo CD Helm
+chart and installs it into `argocd`. Inline `[argo-cd.values]` tables are
+passed to Helm. An `[argo-cd.NAME]` table declares a delegated Application
+through its `manifest` path. Kosm waits for the Application CRD before
+applying those declarations. Disabling Argo CD also skips its Applications. A custom module supplies a `manifest` file or directory, a `path` to a
 local Kustomize directory, or a local Helm `chart`, target `namespace`
 and optional `values` file from the same checkout. A Helm module can set
 `skip_hooks = true` to avoid replaying initialization hooks during adoption. Kosm uses the table
@@ -48,9 +51,8 @@ has no schema version. Kosm ignores a legacy top-level `version` key.
 
 Kosm fetches a fresh checkout for each job, validates the declaration, renders
 all modules, and applies modules in file order before services. It uses
-server-side apply under `kosm-platform` with conflicts surfaced as job
-failures by default. A module may set `force_conflicts = true` to take over
-the fields it declares after the former reconciler has been stopped. There is no object pruning. If an apply fails after a write, the
+server-side apply under `kosm-platform`, taking ownership of conflicting
+fields. Stop any previous reconciler before enabling Kosm for its resources. There is no object pruning. If an apply fails after a write, the
 next run retries from Git. An applied commit in the job log means Kubernetes
 accepted the writes. Run `kosm-platform check` with the same configuration
 to perform a server-side dry run in a cluster where the required APIs exist. Use the individual controllers' status to check rollout

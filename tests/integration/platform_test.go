@@ -54,7 +54,7 @@ port = 8080
 		"argocd",
 		"rollout",
 		"status",
-		"deployment/argocd-server",
+		"deployment/argo-cd-argocd-server",
 		"--timeout=150s",
 	)
 	waitPhase(t, name, "Ready")

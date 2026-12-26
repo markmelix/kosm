@@ -31,8 +31,7 @@ another secret store.
 ### Try Argo CD and an HTTP service
 
 Copy [the example kosm.toml](../../examples/platform/kosm.toml) into the root
-of a Git repository. The `[argo-cd]` table selects the version of Argo CD
-pinned by Kosm and installs it into `argocd`. The service uses an immutable
+of a Git repository. The `[argo-cd]` table selects the latest stable Argo CD Helm chart and installs it into `argocd`. The service uses an immutable
 public OCI image. Use a disposable Kubernetes
 cluster for the example. Installing Argo CD's cluster roles and role
 bindings requires cluster-level authorization from the operator.
@@ -52,7 +51,7 @@ from the suspended CronJob.
 kubectl -n kosm-platform create job kosm-platform-first --from=cronjob/kosm-platform
 kubectl -n kosm-platform wait --for=condition=complete job/kosm-platform-first --timeout=300s
 kubectl -n kosm-platform logs job/kosm-platform-first
-kubectl -n argocd rollout status deployment/argocd-server
+kubectl -n argocd rollout status deployment/argo-cd-argocd-server
 kubectl -n kosm-test wait --for=jsonpath='{.status.phase}'=Ready kosmservice/nginx-unprivileged
 ```
 

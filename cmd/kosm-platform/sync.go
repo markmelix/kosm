@@ -39,7 +39,7 @@ type manifest struct {
 	name           string
 	namespace      string
 	data           []byte
-	forceConflicts bool
+	waitForArgoAPI bool
 }
 
 func syncStack(ctx context.Context, config settings, dryRun bool) error {
@@ -140,7 +140,7 @@ func renderStack(ctx context.Context, config settings, dir string) ([]manifest, 
 			name:           module.Name,
 			namespace:      module.Namespace,
 			data:           data,
-			forceConflicts: module.ForceConflicts,
+			waitForArgoAPI: module.Name == argoCD,
 		})
 	}
 
@@ -148,16 +148,16 @@ func renderStack(ctx context.Context, config settings, dir string) ([]manifest, 
 }
 
 func renderModule(ctx context.Context, dir string, module module) ([]byte, error) {
+	if module.Name == argoCD {
+		return renderArgo(ctx, module)
+	}
+
 	if module.Chart != "" {
 		return renderChart(ctx, dir, module)
 	}
 
-	if module.Manifests != "" {
-		return readManifests(dir, module.Manifests)
-	}
-
-	if module.Path == "" {
-		return renderBuiltin(ctx, module.Name)
+	if module.Manifest != "" {
+		return readManifests(dir, module.Manifest)
 	}
 
 	path, err := checkoutPath(dir, module.Path)
@@ -271,7 +271,7 @@ func appendServices(
 
 		manifests = append(
 			manifests,
-			manifest{name: name, namespace: namespace, data: data, forceConflicts: false},
+			manifest{name: name, namespace: namespace, data: data, waitForArgoAPI: false},
 		)
 	}
 
@@ -285,6 +285,7 @@ func applyStack(ctx context.Context, manifests []manifest, dryRun bool) error {
 			apply.Args,
 			"apply",
 			"--server-side",
+			"--force-conflicts",
 			"--field-manager="+fieldManager,
 			"-f",
 			"-",
@@ -298,16 +299,19 @@ func applyStack(ctx context.Context, manifests []manifest, dryRun bool) error {
 			apply.Args = append(apply.Args, "--namespace="+manifest.namespace)
 		}
 
-		if manifest.forceConflicts {
-			apply.Args = append(apply.Args, "--force-conflicts")
-		}
-
 		output, err := command(apply, manifest.data)
 		if err != nil {
 			return fmt.Errorf("apply %s: %w", manifest.name, err)
 		}
 
 		log.Print(strings.TrimSpace(string(output)))
+
+		if manifest.waitForArgoAPI && !dryRun {
+			err = waitForArgoAPI(ctx)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil

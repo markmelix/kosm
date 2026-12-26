@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/BurntSushi/toml"
 	"github.com/markmelix/kosm/internal/api"
@@ -75,9 +76,14 @@ func Parse(file string, input io.Reader) (Manifest, error) {
 	return config, nil
 }
 
-func UnsupportedField(metadata toml.MetaData) toml.Key {
+func UnsupportedField(metadata toml.MetaData, delegated ...string) toml.Key {
 	for _, key := range metadata.Undecoded() {
 		if len(key) == 1 && key[0] == "version" {
+			continue
+		}
+
+		if len(delegated) != 0 && len(key) >= len(delegated) &&
+			slices.Equal(key[:len(delegated)], delegated) {
 			continue
 		}
 

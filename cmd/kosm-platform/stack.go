@@ -16,7 +16,7 @@ const manifestFile = "kosm.toml"
 var (
 	errUnknownField  = errors.New("unsupported stack field")
 	errInvalidModule = errors.New(
-		"expected a built-in module, local manifest source, Kustomize path, or Helm chart and namespace",
+		"expected a local manifest source, Kustomize path, or Helm chart and namespace",
 	)
 	errInvalidImage = errors.New("expected an immutable OCI image for this service")
 	errInvalidPort  = errors.New("port must be between 1 and 65535")
@@ -31,15 +31,15 @@ type stack struct {
 }
 
 type module struct {
-	Name           string `toml:"-"`
-	Enabled        *bool  `toml:"enabled"`
-	Path           string `toml:"path"`
-	Manifests      string `toml:"manifests"`
-	Chart          string `toml:"chart"`
-	Namespace      string `toml:"namespace"`
-	Values         string `toml:"values"`
-	ForceConflicts bool   `toml:"force_conflicts"`
-	SkipHooks      bool   `toml:"skip_hooks"`
+	Name       string         `toml:"-"`
+	Enabled    *bool          `toml:"enabled"`
+	Path       string         `toml:"path"`
+	Manifest   string         `toml:"manifest"`
+	Chart      string         `toml:"chart"`
+	Namespace  string         `toml:"namespace"`
+	Values     string         `toml:"values"`
+	ArgoValues map[string]any `toml:"-"`
+	SkipHooks  bool           `toml:"skip_hooks"`
 }
 
 type service struct {
@@ -61,7 +61,7 @@ func readStack(file, imagePrefix string) (stack, error) {
 		return config, err
 	}
 
-	if key := appmanifest.UnsupportedField(metadata); key != nil {
+	if key := appmanifest.UnsupportedField(metadata, argoCD, "values"); key != nil {
 		return config, fmt.Errorf("%w: %s", errUnknownField, key)
 	}
 
@@ -90,6 +90,10 @@ func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (sta
 }
 
 func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml.Primitive) error {
+	if name == argoCD {
+		return s.decodeArgo(metadata, table)
+	}
+
 	if metadata.IsDefined(name, "image") || metadata.IsDefined(name, "port") {
 		var service service
 
@@ -133,12 +137,8 @@ func (m module) validSource() bool {
 		return false
 	}
 
-	if m.Manifests != "" {
-		return m.Path == "" && filepath.IsLocal(m.Manifests) && filepath.Clean(m.Manifests) != "."
-	}
-
-	if m.Path == "" {
-		return isBuiltin(m.Name)
+	if m.Manifest != "" {
+		return m.Path == "" && filepath.IsLocal(m.Manifest) && filepath.Clean(m.Manifest) != "."
 	}
 
 	return filepath.IsLocal(m.Path) && filepath.Clean(m.Path) != "."
@@ -162,6 +162,6 @@ func validateServices(services map[string]service, imagePrefix string) error {
 
 func (m module) validChart() bool {
 	return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
-		m.Namespace != "" && m.Manifests == "" && filepath.IsLocal(m.Chart) &&
+		m.Namespace != "" && m.Manifest == "" && filepath.IsLocal(m.Chart) &&
 		filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
 }
