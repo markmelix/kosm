@@ -20,7 +20,7 @@ func openFixture(t *testing.T) (string, string) {
 	var remote url.URL
 	remote.Scheme, remote.Host, remote.Path = "https", "github.com", "/kosm-fixture/demo"
 	git(t, "remote", "add", "origin", remote.String())
-	write(t, "kosm.toml", "version = 1\n[service]\nname = \"hello\"\nport = 8080\n")
+	write(t, "kosm.toml", "[service]\nname = \"hello\"\nport = 8080\n")
 	write(t, "Dockerfile", `FROM busybox:1.37.0
 COPY --chown=65532:65532 index.html /www/index.html
 USER 65532:65532
