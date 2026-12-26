@@ -138,8 +138,6 @@ func waitForArgoAPI(ctx context.Context) error {
 	return err
 }
 
-const authentikComponent = "authentik"
-
 func (s *stack) linkArgo() error {
 	var authentikURL string
 	for _, component := range s.Modules {
@@ -155,6 +153,9 @@ func (s *stack) linkArgo() error {
 
 		if authentikURL != "" && component.Argo.Host != "" {
 			component.Argo.OIDC.defaultAuthentik()
+			if component.Argo.SessionDuration == "" {
+				component.Argo.SessionDuration = "8h"
+			}
 		}
 
 		values, err := component.Argo.helmValues(authentikURL)

@@ -18,7 +18,14 @@ import (
 	"github.com/markmelix/kosm/internal/api"
 )
 
-const fieldManager = "kosm-platform"
+const (
+	fieldManager  = "kosm-platform"
+	httpsScheme   = "https"
+	apiVersionKey = "apiVersion"
+	kindKey       = "kind"
+	metadataKey   = "metadata"
+	valueKey      = "value"
+)
 
 var (
 	errSource = errors.New(
@@ -62,7 +69,24 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 
 	log.Printf("Reconciling stack at %s", revision)
 
-	manifests, err := renderStack(ctx, config, dir)
+	stack, err := loadStack(config, dir)
+	if err != nil {
+		return err
+	}
+
+	err = adoptArgoClientID(ctx, &stack)
+	if err != nil {
+		return err
+	}
+
+	if !dryRun {
+		err = prepareAuthentik(ctx, stack)
+		if err != nil {
+			return err
+		}
+	}
+
+	manifests, err := renderStack(ctx, config, stack, dir)
 	if err != nil {
 		return err
 	}
@@ -78,6 +102,11 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 		return nil
 	}
 
+	err = reconcileAuthentikLink(ctx, stack)
+	if err != nil {
+		return err
+	}
+
 	log.Printf("Applied stack at %s", revision)
 
 	return nil
@@ -85,7 +114,7 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 
 func (config settings) validateSource() error {
 	repository, err := url.Parse(config.repository)
-	if err != nil || repository.Scheme != "https" || repository.Hostname() == "" ||
+	if err != nil || repository.Scheme != httpsScheme || repository.Hostname() == "" ||
 		repository.User != nil || repository.RawQuery != "" || repository.Fragment != "" ||
 		config.branch == "" {
 		return errSource
@@ -113,22 +142,31 @@ func checkout(ctx context.Context, config settings, dir string) (string, error) 
 	return strings.TrimSpace(string(revision)), err
 }
 
-func renderStack(ctx context.Context, config settings, dir string) ([]manifest, error) {
+func loadStack(config settings, dir string) (stack, error) {
 	file, err := checkoutPath(dir, manifestFile)
 	if err != nil {
-		return nil, err
+		return stack{}, err
 	}
 
-	stack, err := readStack(file, config.imagePrefix)
+	result, err := readStack(file, config.imagePrefix)
 	if err != nil {
-		return nil, err
+		return stack{}, err
 	}
 
-	err = validateTarget(config, stack)
+	err = validateTarget(config, result)
 	if err != nil {
-		return nil, err
+		return stack{}, err
 	}
 
+	return result, nil
+}
+
+func renderStack(
+	ctx context.Context,
+	config settings,
+	stack stack,
+	dir string,
+) ([]manifest, error) {
 	manifests := make([]manifest, 0, len(stack.Modules)+len(stack.Services))
 	for _, module := range stack.Modules {
 		data, err := renderModule(ctx, dir, module)
@@ -148,6 +186,10 @@ func renderStack(ctx context.Context, config settings, dir string) ([]manifest, 
 }
 
 func renderModule(ctx context.Context, dir string, module module) ([]byte, error) {
+	if module.builtinAuthentik() {
+		return renderAuthentik(ctx, module)
+	}
+
 	if module.Name == argoCD {
 		return renderArgo(ctx, module)
 	}

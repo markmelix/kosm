@@ -125,8 +125,9 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 	}
 
 	module.Name = name
-	if (module.URL != "" && name != authentikComponent) || !module.validSource() {
-		return errInvalidModule
+	err = module.configureSource()
+	if err != nil {
+		return err
 	}
 
 	if module.Enabled == nil || *module.Enabled {
@@ -136,7 +137,7 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 	return nil
 }
 
-func (m module) validSource() bool {
+func (m *module) validSource() bool {
 	if m.Chart != "" {
 		return m.validChart()
 	}
@@ -168,7 +169,7 @@ func validateServices(services map[string]service, imagePrefix string) error {
 	return nil
 }
 
-func (m module) validChart() bool {
+func (m *module) validChart() bool {
 	return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
 		m.Namespace != "" && m.Manifest == "" && filepath.IsLocal(m.Chart) &&
 		filepath.Clean(m.Chart) != "." && validValuesSources(m.Values, m.ValuesFiles)

@@ -27,6 +27,7 @@ type argoSettings struct {
 
 type argoOIDC struct {
 	Provider        string `toml:"provider"`
+	AutoClientID    bool   `toml:"-"`
 	ClientID        string `toml:"client_id"`
 	ClientSecretKey string `toml:"client_secret_key"`
 }
@@ -152,7 +153,7 @@ func (a argoSettings) configureArgoEndpoint(values map[string]any) {
 		server["service"] = map[string]any{
 			"type": "ClusterIP",
 			"annotations": map[string]string{
-				"traefik.ingress.kubernetes.io/service.serversscheme":    "https",
+				"traefik.ingress.kubernetes.io/service.serversscheme":    httpsScheme,
 				"traefik.ingress.kubernetes.io/service.serverstransport": "argocd-argocd-verified-tls@kubernetescrd",
 			},
 		}
@@ -165,9 +166,9 @@ func verifiedArgoTransport(host string, extraLabels map[string]string) map[strin
 	maps.Copy(labels, extraLabels)
 
 	return map[string]any{
-		"apiVersion": "traefik.io/v1alpha1",
-		"kind":       "ServersTransport",
-		"metadata": map[string]any{
+		apiVersionKey: "traefik.io/v1alpha1",
+		kindKey:       "ServersTransport",
+		metadataKey: map[string]any{
 			argoNameKey: "argocd-verified-tls", "namespace": argoNamespace,
 			"labels": labels,
 			"annotations": map[string]string{
@@ -189,7 +190,7 @@ func (a argoSettings) configureArgoAuth(values map[string]any, authentikURL stri
 		config["users.session.duration"] = a.SessionDuration
 	}
 
-	if a.MCP {
+	if a.MCP || a.Access.requiresMCP() {
 		config["accounts.mcp"] = "apiKey"
 	}
 
@@ -222,6 +223,7 @@ func (a *argoOIDC) defaultAuthentik() {
 
 	if a.ClientID == "" {
 		a.ClientID = argoCD
+		a.AutoClientID = true
 	}
 
 	if a.ClientSecretKey == "" {
@@ -249,6 +251,16 @@ func (a *argoOIDC) config(authentikURL string) (string, error) {
 		a.ClientID,
 		"$"+a.ClientSecretKey,
 	), nil
+}
+
+func (a argoAccess) requiresMCP() bool {
+	for _, grant := range a.Permissions {
+		if len(grant) != 0 && grant[0] == "mcp" {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (a argoAccess) helmValues() map[string]any {
@@ -324,7 +336,7 @@ func (w argoWorkload) helmValues() map[string]any {
 	if len(w.Env) != 0 {
 		env := make([]map[string]string, 0, len(w.Env))
 		for _, name := range slices.Sorted(maps.Keys(w.Env)) {
-			env = append(env, map[string]string{argoNameKey: name, "value": w.Env[name]})
+			env = append(env, map[string]string{argoNameKey: name, valueKey: w.Env[name]})
 		}
 
 		values["env"] = env
