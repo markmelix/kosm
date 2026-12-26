@@ -31,15 +31,18 @@ type stack struct {
 }
 
 type module struct {
-	Name       string         `toml:"-"`
-	Enabled    *bool          `toml:"enabled"`
-	Path       string         `toml:"path"`
-	Manifest   string         `toml:"manifest"`
-	Chart      string         `toml:"chart"`
-	Namespace  string         `toml:"namespace"`
-	Values     string         `toml:"values"`
-	ArgoValues map[string]any `toml:"-"`
-	SkipHooks  bool           `toml:"skip_hooks"`
+	Name        string         `toml:"-"`
+	Enabled     *bool          `toml:"enabled"`
+	Path        string         `toml:"path"`
+	Manifest    string         `toml:"manifest"`
+	Chart       string         `toml:"chart"`
+	Namespace   string         `toml:"namespace"`
+	Values      string         `toml:"values"`
+	ArgoValues  map[string]any `toml:"-"`
+	Argo        *argoSettings  `toml:"-"`
+	URL         string         `toml:"url"`
+	ValuesFiles []string       `toml:"values_files"`
+	SkipHooks   bool           `toml:"skip_hooks"`
 }
 
 type service struct {
@@ -61,8 +64,13 @@ func readStack(file, imagePrefix string) (stack, error) {
 		return config, err
 	}
 
-	if key := appmanifest.UnsupportedField(metadata, argoCD, "values"); key != nil {
+	if key := appmanifest.UnsupportedField(metadata); key != nil {
 		return config, fmt.Errorf("%w: %s", errUnknownField, key)
+	}
+
+	err = config.linkArgo()
+	if err != nil {
+		return config, err
 	}
 
 	return config, validateServices(config.Services, imagePrefix)
@@ -117,7 +125,7 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 	}
 
 	module.Name = name
-	if !module.validSource() {
+	if (module.URL != "" && name != authentikComponent) || !module.validSource() {
 		return errInvalidModule
 	}
 
@@ -133,7 +141,7 @@ func (m module) validSource() bool {
 		return m.validChart()
 	}
 
-	if m.Namespace != "" || m.Values != "" || m.SkipHooks {
+	if m.Namespace != "" || m.Values != "" || len(m.ValuesFiles) != 0 || m.SkipHooks {
 		return false
 	}
 
@@ -163,5 +171,19 @@ func validateServices(services map[string]service, imagePrefix string) error {
 func (m module) validChart() bool {
 	return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
 		m.Namespace != "" && m.Manifest == "" && filepath.IsLocal(m.Chart) &&
-		filepath.Clean(m.Chart) != "." && (m.Values == "" || filepath.IsLocal(m.Values))
+		filepath.Clean(m.Chart) != "." && validValuesSources(m.Values, m.ValuesFiles)
+}
+
+func validValuesSources(single string, files []string) bool {
+	if single != "" {
+		return len(files) == 0 && filepath.IsLocal(single)
+	}
+
+	for _, file := range files {
+		if !filepath.IsLocal(file) {
+			return false
+		}
+	}
+
+	return true
 }

@@ -33,8 +33,12 @@ values = "deploy/home/values.yaml"
 ```
 
 The `[argo-cd]` table selects the latest stable upstream Argo CD Helm
-chart and installs it into `argocd`. Inline `[argo-cd.values]` tables are
-passed to Helm. An `[argo-cd.NAME]` table declares a delegated Application
+chart and installs it into `argocd`. Kosm renders Helm values from named
+settings for the endpoint, workloads, RBAC and notifications. It runs the
+initialization hooks until the Argo Redis Secret exists. When an enabled
+Authentik component declares its URL, Kosm derives the Argo OIDC issuer
+and references its existing client Secret. Provision the Authentik client
+before enabling this integration. An `[argo-cd.NAME]` table declares a delegated Application
 through its `manifest` path. Kosm waits for the Application CRD before
 applying those declarations. Disabling Argo CD also skips its Applications. A custom module supplies a `manifest` file or directory, a `path` to a
 local Kustomize directory, or a local Helm `chart`, target `namespace`

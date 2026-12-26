@@ -194,8 +194,13 @@ func renderChart(ctx context.Context, dir string, module module) ([]byte, error)
 		render.Args = append(render.Args, "--no-hooks")
 	}
 
+	files := module.ValuesFiles
 	if module.Values != "" {
-		values, err := checkoutPath(dir, module.Values)
+		files = []string{module.Values}
+	}
+
+	for _, file := range files {
+		values, err := checkoutPath(dir, file)
 		if err != nil {
 			return nil, err
 		}

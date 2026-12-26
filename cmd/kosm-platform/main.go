@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -12,7 +13,8 @@ import (
 )
 
 var errUsage = errors.New(
-	"usage: kosm-platform sync | kosm-platform check | kosm-platform validate <kosm.toml>",
+	"usage: kosm-platform sync | kosm-platform check | kosm-platform validate <kosm.toml>" +
+		" | kosm-platform argo-values <kosm.toml>",
 )
 
 func main() {
@@ -35,6 +37,8 @@ func run(ctx context.Context, args []string) error {
 			namespace:   os.Getenv("KOSM_STACK_NAMESPACE"),
 			imagePrefix: os.Getenv("KOSM_STACK_IMAGE_PREFIX"),
 		}, args[0] == "check")
+	case len(args) == 2 && args[0] == "argo-values":
+		return writeArgoValues(args[1])
 	case len(args) == 2 && args[0] == "validate":
 		_, err := readStack(args[1], os.Getenv("KOSM_STACK_IMAGE_PREFIX"))
 		if err != nil {
@@ -50,4 +54,24 @@ func run(ctx context.Context, args []string) error {
 	default:
 		return errUsage
 	}
+}
+
+func writeArgoValues(path string) error {
+	config, err := readStack(path, "")
+	if err != nil {
+		return err
+	}
+
+	for _, component := range config.Modules {
+		if component.Name == argoCD {
+			err = json.NewEncoder(os.Stdout).Encode(component.ArgoValues)
+			if err != nil {
+				return fmt.Errorf("write Argo CD values: %w", err)
+			}
+
+			return nil
+		}
+	}
+
+	return errInvalidModule
 }

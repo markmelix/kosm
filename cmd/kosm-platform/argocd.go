@@ -29,29 +29,26 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 		return fmt.Errorf("decode Argo CD: %w", err)
 	}
 
-	argo := module{
-		Name: argoCD, Enabled: nil, Chart: "", Path: "", Manifest: "",
-		Namespace: argoNamespace, Values: "", ArgoValues: nil, SkipHooks: false,
-	}
+	var argo module
+	argo.Name = argoCD
+	argo.Namespace = argoNamespace
+	var settings argoSettings
 	applications := make([]module, 0, len(fields))
 
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		value := fields[name]
-
-		switch name {
-		case "enabled":
+		if name == argoEnabledKey {
 			err = metadata.PrimitiveDecode(value, &argo.Enabled)
-		case "skip_hooks":
-			err = metadata.PrimitiveDecode(value, &argo.SkipHooks)
-		case "values":
-			err = metadata.PrimitiveDecode(value, &argo.ArgoValues)
-		default:
-			applications, err = appendArgoApplication(metadata, name, value, applications)
+		} else {
+			applications, err = decodeArgoEntry(metadata, &settings, name, value, applications)
 		}
+
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
+
+	argo.Argo = &settings
 
 	if argo.Enabled == nil || *argo.Enabled {
 		s.Modules = append(s.Modules, argo)
@@ -59,6 +56,18 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 	}
 
 	return nil
+}
+
+func decodeArgoEntry(
+	metadata *toml.MetaData, settings *argoSettings, name string,
+	value toml.Primitive, applications []module,
+) ([]module, error) {
+	handled, err := decodeArgoSetting(metadata, settings, name, value)
+	if err != nil || handled {
+		return applications, err
+	}
+
+	return appendArgoApplication(metadata, name, value, applications)
 }
 
 func appendArgoApplication(
@@ -71,10 +80,10 @@ func appendArgoApplication(
 		return nil, fmt.Errorf("decode Application: %w", err)
 	}
 
-	entry := module{
-		Name: argoCD + "." + name, Enabled: app.Enabled, Chart: "", Path: "",
-		Manifest: app.Manifest, Namespace: "", Values: "", ArgoValues: nil, SkipHooks: false,
-	}
+	var entry module
+	entry.Name = argoCD + "." + name
+	entry.Enabled = app.Enabled
+	entry.Manifest = app.Manifest
 	if app.Manifest == "" || !entry.validSource() {
 		return nil, errInvalidModule
 	}
@@ -104,7 +113,13 @@ func renderArgo(ctx context.Context, module module) ([]byte, error) {
 		render.Args = append(render.Args, "--values=-")
 	}
 
-	if module.SkipHooks {
+	redis, err := command(exec.CommandContext(ctx, "kubectl", "--namespace="+argoNamespace,
+		"get", "secret", "argocd-redis", "--ignore-not-found", "-o", "name"), nil)
+	if err != nil {
+		return nil, fmt.Errorf("check Argo Redis bootstrap: %w", err)
+	}
+
+	if len(redis) != 0 {
 		render.Args = append(render.Args, "--no-hooks")
 	}
 
@@ -121,4 +136,34 @@ func waitForArgoAPI(ctx context.Context) error {
 		"crd/applications.argoproj.io", "--timeout=60s"), nil)
 
 	return err
+}
+
+const authentikComponent = "authentik"
+
+func (s *stack) linkArgo() error {
+	var authentikURL string
+	for _, component := range s.Modules {
+		if component.Name == authentikComponent {
+			authentikURL = component.URL
+		}
+	}
+
+	for index, component := range s.Modules {
+		if component.Argo == nil {
+			continue
+		}
+
+		if authentikURL != "" && component.Argo.Host != "" {
+			component.Argo.OIDC.defaultAuthentik()
+		}
+
+		values, err := component.Argo.helmValues(authentikURL)
+		if err != nil {
+			return err
+		}
+
+		s.Modules[index].ArgoValues = values
+	}
+
+	return nil
 }
