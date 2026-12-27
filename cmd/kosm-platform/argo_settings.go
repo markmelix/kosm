@@ -18,6 +18,7 @@ type argoSettings struct {
 	DefaultNode     string                  `toml:"default_node"`
 	SessionDuration string                  `toml:"session_duration"`
 	MCP             bool                    `toml:"mcp"`
+	APIAccounts     []string                `toml:"api_accounts"`
 	RedisImage      string                  `toml:"redis_image"`
 	OIDC            argoOIDC                `toml:"oidc"`
 	Access          argoAccess              `toml:"access"`
@@ -73,6 +74,7 @@ func decodeArgoSetting(
 		"default_node":          &settings.DefaultNode,
 		"session_duration":      &settings.SessionDuration,
 		"mcp":                   &settings.MCP,
+		"api_accounts":          &settings.APIAccounts,
 		"redis_image":           &settings.RedisImage,
 		"oidc":                  &settings.OIDC,
 		"access":                &settings.Access,
@@ -192,6 +194,10 @@ func (a argoSettings) configureArgoAuth(values map[string]any, authentikURL stri
 
 	if a.MCP || a.Access.requiresMCP() {
 		config["accounts.mcp"] = "apiKey"
+	}
+
+	for _, account := range a.APIAccounts {
+		config["accounts."+account] = "apiKey"
 	}
 
 	if a.OIDC.Provider != "" {
