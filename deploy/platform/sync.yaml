@@ -19,6 +19,7 @@ data:
   KOSM_STACK_BRANCH: main
   KOSM_STACK_NAMESPACE: ""
   KOSM_STACK_IMAGE_PREFIX: ""
+  KOSM_STACK_RUNTIME_PATH: ""
 ---
 apiVersion: batch/v1
 kind: CronJob

@@ -22,6 +22,12 @@ Set these keys on the `kosm-platform-source` ConfigMap through the overlay.
 | `KOSM_STACK_NAMESPACE`    | Workload namespace watched by the Kosm controller      |
 | `KOSM_STACK_IMAGE_PREFIX` | Same permitted registry path as the service controller |
 
+For a site with an existing Kosm runtime overlay, the external bootstrap
+can optionally set `KOSM_STACK_RUNTIME_PATH` to its repository-relative
+Kustomize directory. The platform job applies that overlay separately
+from the stack. The platform job itself is installed and updated by the
+operator bootstrap.
+
 The namespace and image prefix are required if the stack has services. The
 job service account needs create and patch on `kosmservices` there and the
 permissions used by each module. Keep references to mutable Git branches

@@ -85,10 +85,6 @@ func validateStackFields(metadata toml.MetaData) error {
 			continue
 		}
 
-		if isNativeChartSetting(key) {
-			continue
-		}
-
 		return fmt.Errorf("%w: %s", errUnknownField, key)
 	}
 

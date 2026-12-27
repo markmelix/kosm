@@ -66,7 +66,7 @@ func decodeArgoSetting(
 	value toml.Primitive,
 ) (bool, error) {
 	fields := map[string]any{
-		"host":                  &settings.Host,
+		hostKey:                 &settings.Host,
 		"ingress_class":         &settings.IngressClass,
 		"tls_issuer":            &settings.TLSIssuer,
 		"ingress_labels":        &settings.IngressLabels,
@@ -100,7 +100,7 @@ func (a argoSettings) helmValues(authentikURL string) (map[string]any, error) {
 		"application-set": "applicationSet",
 		argoControllerKey: argoControllerKey,
 		"notifications":   "notifications",
-		"redis":           "redis",
+		redisKey:          redisKey,
 		"repository":      "repoServer",
 		serverKey:         serverKey,
 	}
@@ -115,7 +115,7 @@ func (a argoSettings) helmValues(authentikURL string) (map[string]any, error) {
 
 	if a.DefaultNode != "" {
 		values["global"] = map[string]any{
-			"nodeSelector": map[string]string{"kubernetes.io/hostname": a.DefaultNode},
+			nodeSelectorKey: map[string]string{hostnameLabel: a.DefaultNode},
 		}
 	}
 
@@ -139,22 +139,22 @@ func (a argoSettings) configureArgoEndpoint(values map[string]any) {
 	server := argoMap(values, serverKey)
 	ingress := map[string]any{
 		argoControllerKey: "generic", argoEnabledKey: true, "hostname": a.Host,
-		"ingressClassName": a.IngressClass, "tls": a.TLSIssuer != "",
+		"ingressClassName": a.IngressClass, tlsKey: a.TLSIssuer != "",
 	}
 	if len(a.IngressLabels) != 0 {
-		ingress["labels"] = a.IngressLabels
+		ingress[labelsKey] = a.IngressLabels
 	}
 
 	if a.TLSIssuer != "" {
-		ingress["annotations"] = map[string]string{"cert-manager.io/cluster-issuer": a.TLSIssuer}
+		ingress[annotationsKey] = map[string]string{issuerAnnotation: a.TLSIssuer}
 	}
 
-	server["ingress"] = ingress
+	server[ingressKey] = ingress
 
-	if a.IngressClass == "traefik" && a.TLSIssuer != "" {
+	if a.IngressClass == traefikClass && a.TLSIssuer != "" {
 		server["service"] = map[string]any{
 			typeKey: "ClusterIP",
-			"annotations": map[string]string{
+			annotationsKey: map[string]string{
 				"traefik.ingress.kubernetes.io/service.serversscheme":    httpsScheme,
 				"traefik.ingress.kubernetes.io/service.serverstransport": "argocd-argocd-verified-tls@kubernetescrd",
 			},
@@ -171,9 +171,9 @@ func verifiedArgoTransport(host string, extraLabels map[string]string) map[strin
 		apiVersionKey: "traefik.io/v1alpha1",
 		kindKey:       "ServersTransport",
 		metadataKey: map[string]any{
-			argoNameKey: "argocd-verified-tls", "namespace": argoNamespace,
-			"labels": labels,
-			"annotations": map[string]string{
+			argoNameKey: "argocd-verified-tls", namespaceKey: argoNamespace,
+			labelsKey: labels,
+			annotationsKey: map[string]string{
 				"meta.helm.sh/release-name":      argoCD,
 				"meta.helm.sh/release-namespace": argoNamespace,
 			},
@@ -297,10 +297,10 @@ func (a argoSettings) configureArgoAddons(values map[string]any) {
 			"/",
 		) {
 			image["repository"] = a.RedisImage[:colon]
-			image["tag"] = a.RedisImage[colon+1:]
+			image[tagKey] = a.RedisImage[colon+1:]
 		}
 
-		argoMap(values, "redis")["image"] = image
+		argoMap(values, redisKey)[imageKey] = image
 		values["redis-ha"] = map[string]any{argoEnabledKey: false}
 	}
 
@@ -316,15 +316,15 @@ func (w argoWorkload) helmValues() map[string]any {
 	}
 
 	if w.Node != "" {
-		values["nodeSelector"] = map[string]string{
-			"kubernetes.io/hostname": w.Node,
-			"kubernetes.io/os":       "linux",
+		values[nodeSelectorKey] = map[string]string{
+			hostnameLabel:      w.Node,
+			"kubernetes.io/os": "linux",
 		}
 	}
 
 	requests := make(map[string]string)
 	if w.CPU != "" {
-		requests["cpu"] = w.CPU
+		requests[cpuKey] = w.CPU
 	}
 
 	if w.Memory != "" {
@@ -332,11 +332,11 @@ func (w argoWorkload) helmValues() map[string]any {
 	}
 
 	if len(requests) != 0 {
-		argoMap(values, "resources")["requests"] = requests
+		argoMap(values, resourcesKey)[requestsKey] = requests
 	}
 
 	if w.MemoryMax != "" {
-		argoMap(values, "resources")["limits"] = map[string]string{memoryKey: w.MemoryMax}
+		argoMap(values, resourcesKey)[limitsKey] = map[string]string{memoryKey: w.MemoryMax}
 	}
 
 	if len(w.Env) != 0 {

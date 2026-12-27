@@ -81,7 +81,7 @@ func ensureAuthentikCredentials(ctx context.Context, namespace string) error {
 		"-n",
 		namespace,
 		"get",
-		"secret",
+		secretKey,
 		authentikRuntime,
 		"--ignore-not-found",
 		"-o=jsonpath={.metadata.name}/{.metadata.labels.platform\\.kosm\\.io/bootstrap}",
@@ -104,8 +104,8 @@ func ensureAuthentikCredentials(ctx context.Context, namespace string) error {
 	secret := map[string]any{
 		apiVersionKey: "v1", kindKey: "Secret",
 		metadataKey: map[string]any{
-			argoNameKey: authentikRuntime, "namespace": namespace,
-			"labels": map[string]string{"platform.kosm.io/bootstrap": authentikComponent},
+			argoNameKey: authentikRuntime, namespaceKey: namespace,
+			labelsKey: map[string]string{"platform.kosm.io/bootstrap": authentikComponent},
 		},
 		typeKey: "Opaque",
 		"stringData": map[string]string{
@@ -135,9 +135,9 @@ func renderAuthentik(ctx context.Context, dir string, component module) ([]byte,
 		authentikComponent: map[string]any{
 			existingSecretKey: map[string]string{secretNameKey: authentikRuntime},
 			postgresqlKey: map[string]string{
-				"host": "authentik-postgresql",
-				"user": authentikComponent,
-				"name": authentikComponent,
+				hostKey: "authentik-postgresql",
+				"user":  authentikComponent,
+				"name":  authentikComponent,
 			},
 		},
 		postgresqlKey: map[string]any{
@@ -152,7 +152,7 @@ func renderAuthentik(ctx context.Context, dir string, component module) ([]byte,
 	if component.URL != "" {
 		endpoint, _ := url.Parse(component.URL)
 		values[serverKey] = map[string]any{
-			"ingress": map[string]any{
+			ingressKey: map[string]any{
 				argoEnabledKey: true,
 				hostsKey:       []string{endpoint.Hostname()},
 			},

@@ -122,7 +122,7 @@ func (a *authentikSettings) existingValues(dir string) (map[string]any, error) {
 	a.configureWebExtensions(server, worker)
 
 	if a.URL != "" {
-		server["ingress"] = a.ingressValues()
+		server[ingressKey] = a.ingressValues()
 	}
 
 	return map[string]any{
@@ -151,13 +151,13 @@ func (a *authentikSettings) ingressValues() map[string]any {
 	}
 
 	if a.Ingress.Issuer != "" {
-		ingress["annotations"] = map[string]string{
-			"cert-manager.io/cluster-issuer": a.Ingress.Issuer,
+		ingress[annotationsKey] = map[string]string{
+			issuerAnnotation: a.Ingress.Issuer,
 		}
 	}
 
 	if a.Ingress.TLSSecret != "" {
-		ingress["tls"] = []map[string]any{{hostsKey: hosts, secretNameKey: a.Ingress.TLSSecret}}
+		ingress[tlsKey] = []map[string]any{{hostsKey: hosts, secretNameKey: a.Ingress.TLSSecret}}
 	}
 
 	return ingress
@@ -181,7 +181,7 @@ func (a *authentikSettings) globalValues() map[string]any {
 				},
 			}},
 		},
-		"image": map[string]string{"tag": a.Version, "digest": a.ImageDigest},
+		imageKey: map[string]string{tagKey: a.Version, "digest": a.ImageDigest},
 		"deploymentStrategy": map[string]any{
 			typeKey:         "RollingUpdate",
 			"rollingUpdate": map[string]int{"maxUnavailable": 1, "maxSurge": 1},
@@ -190,7 +190,7 @@ func (a *authentikSettings) globalValues() map[string]any {
 		"volumes": []map[string]any{
 			{
 				argoNameKey: a.Database.CASecret,
-				"secret":    map[string]string{secretNameKey: a.Database.CASecret},
+				secretKey:   map[string]string{secretNameKey: a.Database.CASecret},
 			},
 		},
 		"volumeMounts": []map[string]any{
@@ -199,9 +199,14 @@ func (a *authentikSettings) globalValues() map[string]any {
 	}
 
 	if a.BootstrapTaint != "" {
-		global["tolerations"] = []map[string]string{{
-			keyKey: a.BootstrapTaint, "operator": "Equal", valueKey: "true", "effect": "NoSchedule",
-		}}
+		global["tolerations"] = []map[string]string{
+			{
+				keyKey:      a.BootstrapTaint,
+				operatorKey: "Equal",
+				valueKey:    enabledLabel,
+				"effect":    "NoSchedule",
+			},
+		}
 	}
 
 	return global
@@ -220,7 +225,7 @@ func (a *authentikSettings) workloadValues(
 			argoEnabledKey: specs.MinAvailable > 0,
 			"minAvailable": specs.MinAvailable,
 		},
-		"resources":          map[string]any{"limits": limits, "requests": requests},
+		resourcesKey:         map[string]any{limitsKey: limits, requestsKey: requests},
 		"affinity":           a.authentikAffinity(component),
 		"serviceAccountName": a.ServiceAccount,
 	}
@@ -236,19 +241,17 @@ func (a *authentikSettings) workloadValues(
 
 func (a authentikWorkload) resources() (map[string]string, map[string]string) {
 	return map[string]string{memoryKey: a.MemoryLimit, "ephemeral-storage": a.StorageLimit},
-		map[string]string{"cpu": a.CPU, memoryKey: a.Memory, "ephemeral-storage": a.Storage}
+		map[string]string{cpuKey: a.CPU, memoryKey: a.Memory, "ephemeral-storage": a.Storage}
 }
 
 func (a *authentikSettings) authentikAffinity(component string) map[string]any {
-	const hostname = "kubernetes.io/hostname"
-
 	return map[string]any{
 		"nodeAffinity": map[string]any{
 			"preferredDuringSchedulingIgnoredDuringExecution": []map[string]any{
 				{
 					"weight": authentikPlacementWeight,
 					"preference": map[string]any{"matchExpressions": []map[string]any{{
-						keyKey: hostname, "operator": "In", "values": a.PreferredNodes,
+						keyKey: hostnameLabel, operatorKey: "In", "values": a.PreferredNodes,
 					}}},
 				},
 			},
@@ -256,7 +259,7 @@ func (a *authentikSettings) authentikAffinity(component string) map[string]any {
 		"podAntiAffinity": map[string]any{
 			"requiredDuringSchedulingIgnoredDuringExecution": []map[string]any{
 				{
-					"topologyKey": hostname,
+					"topologyKey": hostnameLabel,
 					"labelSelector": map[string]any{"matchLabels": map[string]string{
 						"app.kubernetes.io/instance":  authentikComponent,
 						"app.kubernetes.io/component": component,

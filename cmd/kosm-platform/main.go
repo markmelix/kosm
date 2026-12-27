@@ -36,6 +36,7 @@ func run(ctx context.Context, args []string) error {
 			branch:      os.Getenv("KOSM_STACK_BRANCH"),
 			namespace:   os.Getenv("KOSM_STACK_NAMESPACE"),
 			imagePrefix: os.Getenv("KOSM_STACK_IMAGE_PREFIX"),
+			runtimePath: os.Getenv("KOSM_STACK_RUNTIME_PATH"),
 		}, args[0] == "check")
 	case len(args) == 2 && args[0] == "argo-values":
 		return writeArgoValues(args[1])

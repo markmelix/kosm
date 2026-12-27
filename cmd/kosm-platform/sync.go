@@ -40,6 +40,7 @@ type settings struct {
 	branch      string
 	namespace   string
 	imagePrefix string
+	runtimePath string
 }
 
 type manifest struct {
@@ -167,6 +168,17 @@ func renderStack(
 	stack stack,
 	dir string,
 ) ([]manifest, error) {
+	if config.runtimePath != "" {
+		if !filepath.IsLocal(config.runtimePath) {
+			return nil, errCheckoutPath
+		}
+
+		var runtime module
+		runtime.Name = "kosm-runtime"
+		runtime.Path = config.runtimePath
+		stack.Modules = append(stack.Modules, runtime)
+	}
+
 	manifests := make([]manifest, 0, len(stack.Modules)+len(stack.Services))
 	for _, module := range stack.Modules {
 		data, err := renderModule(ctx, dir, module)

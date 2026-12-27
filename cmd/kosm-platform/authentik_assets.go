@@ -260,8 +260,8 @@ func applyAuthentikPolicy(resource map[string]any, preferNode bool) {
 		argoMap(resource, "spec")["unhealthyPodEvictionPolicy"] = "IfHealthyBudget"
 	case "Service":
 		if preferNode && name == "authentik-server" {
-			argoMap(resource, metadataKey)["annotations"] = map[string]string{
-				"traefik.ingress.kubernetes.io/service.nativelb": "true",
+			argoMap(resource, metadataKey)[annotationsKey] = map[string]string{
+				"traefik.ingress.kubernetes.io/service.nativelb": enabledLabel,
 			}
 			argoMap(resource, "spec")["trafficDistribution"] = "PreferSameNode"
 		}
