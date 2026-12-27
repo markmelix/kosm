@@ -152,18 +152,47 @@ intermediate YAML is an implementation choice. The platform Job currently
 renders Helm and Kustomize inputs and uses `kubectl`. KosmService already
 uses a controller with typed Kubernetes writes.
 
-The next platform architecture is a continuous Kosm stack controller. It
-should expose the accepted Git commit and component conditions, reconcile
-dependencies in order and retry failed components independently. The
-operator interface remains `kosm.toml`. Use typed reconciliation for
-Kosm-owned resources. Keep Helm or another existing renderer behind a
+A candidate target is one `kosm-controller` binary with two
+reconciliation loops. The stack loop observes Git revisions and
+reconciles platform components and desired KosmService objects. The
+service loop observes KosmService objects and reconciles their workloads
+and status. Each loop has a distinct ownership boundary and retry
+policy. The stack loop should report the accepted Git commit and
+component conditions, reconcile dependencies in order and retry failed
+components independently.
+
+A trusted single-operator installation can run both loops in one
+controller Deployment. A deployment that separates platform administration
+from tenant workloads can run the same binary with only one loop enabled
+per Deployment and grant a different ServiceAccount to each. In particular,
+managing platform CRDs, RBAC and identity requires broader permissions
+than reconciling workloads inside a project namespace. An external
+bootstrap still installs and recovers the controller.
+
+The operator interface remains `kosm.toml`. Use typed reconciliation
+for Kosm-owned resources. Keep Helm or another existing renderer behind a
 component adapter where it captures the lifecycle and version-specific
-resources of an upstream product. Changing the reconciliation loop does
-not require replacing all existing charts.
+resources of an upstream product. A single controller can use both
+methods. Changing the reconciliation loop does not require replacing
+all existing charts.
+
+### Further boundaries
 
 First prove attachment and recovery on different existing Kubernetes
 clusters. A later provisioning mode can create new clusters with a
 bootstrap and provider adapters, then use the same attachment contract.
 Hosts, external DNS, secrets and persistent data are separate dependencies
-until their lifecycle is explicitly integrated. Developer environments
-and `kosm dev` remain a separate design in [#30](https://github.com/markmelix/kosm/issues/30).
+until their lifecycle is explicitly integrated.
+
+The routing design should allow the platform operator to choose an
+ingress or gateway implementation. Services should declare HTTP routing
+intent and timeouts in a portable form where available. Validation should
+report unsupported capabilities before applying changes. Those adapters
+are outside the initial production handoff.
+
+Developer environments remain a separate design in [#30](https://github.com/markmelix/kosm/issues/30).
+The discussed workflows include starting only local dependencies while a
+developer debugs the service, and swapping a feature-branch service into
+a dedicated remote environment. The stack design should allow developers
+to define which components a named environment includes. The first
+platform handoff leaves `kosm dev` for later.
