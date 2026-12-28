@@ -32,11 +32,12 @@ func run(ctx context.Context, args []string) error {
 	switch {
 	case len(args) == 1 && (args[0] == "sync" || args[0] == "check"):
 		return syncStack(ctx, settings{
-			repository:  os.Getenv("KOSM_STACK_REPOSITORY"),
-			branch:      os.Getenv("KOSM_STACK_BRANCH"),
-			namespace:   os.Getenv("KOSM_STACK_NAMESPACE"),
-			imagePrefix: os.Getenv("KOSM_STACK_IMAGE_PREFIX"),
-			runtimePath: os.Getenv("KOSM_STACK_RUNTIME_PATH"),
+			repository:       os.Getenv("KOSM_STACK_REPOSITORY"),
+			branch:           os.Getenv("KOSM_STACK_BRANCH"),
+			namespace:        os.Getenv("KOSM_STACK_NAMESPACE"),
+			imagePrefix:      os.Getenv("KOSM_STACK_IMAGE_PREFIX"),
+			runtimePath:      os.Getenv("KOSM_STACK_RUNTIME_PATH"),
+			expectedRevision: os.Getenv("KOSM_STACK_EXPECTED_REVISION"),
 		}, args[0] == "check")
 	case len(args) == 2 && args[0] == "argo-values":
 		return writeArgoValues(args[1])

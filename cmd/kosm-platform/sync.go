@@ -31,16 +31,18 @@ var (
 	errSource = errors.New(
 		"stack repository must be a public HTTPS Git URL and a branch is required",
 	)
-	errNamespace    = errors.New("KOSM_STACK_NAMESPACE is required for stacks with services")
-	errCheckoutPath = errors.New("path resolves outside the Git checkout")
+	errNamespace     = errors.New("KOSM_STACK_NAMESPACE is required for stacks with services")
+	errStackRevision = errors.New("unexpected stack Git revision")
+	errCheckoutPath  = errors.New("path resolves outside the Git checkout")
 )
 
 type settings struct {
-	repository  string
-	branch      string
-	namespace   string
-	imagePrefix string
-	runtimePath string
+	repository       string
+	branch           string
+	namespace        string
+	imagePrefix      string
+	runtimePath      string
+	expectedRevision string
 }
 
 type manifest struct {
@@ -66,6 +68,10 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 	revision, err := checkout(ctx, config, dir)
 	if err != nil {
 		return err
+	}
+
+	if config.expectedRevision != "" && revision != config.expectedRevision {
+		return fmt.Errorf("%w: expected %s, got %s", errStackRevision, config.expectedRevision, revision)
 	}
 
 	log.Printf("Reconciling stack at %s", revision)

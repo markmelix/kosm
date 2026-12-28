@@ -61,6 +61,7 @@ type authentikWorkload struct {
 	MemoryLimit      string `toml:"memory_limit"`
 	Storage          string `toml:"storage"`
 	StorageLimit     string `toml:"storage_limit"`
+	StartupTimeout   int    `toml:"startup_timeout"`
 	LivenessTimeout  int    `toml:"liveness_timeout"`
 	LivenessFailures int    `toml:"liveness_failures"`
 }
@@ -228,6 +229,10 @@ func (a *authentikSettings) workloadValues(
 		resourcesKey:         map[string]any{limitsKey: limits, requestsKey: requests},
 		"affinity":           a.authentikAffinity(component),
 		"serviceAccountName": a.ServiceAccount,
+	}
+
+	if specs.StartupTimeout > 0 {
+		values["startupProbe"] = map[string]int{"timeoutSeconds": specs.StartupTimeout}
 	}
 
 	if specs.LivenessTimeout != 0 && specs.LivenessFailures != 0 {
