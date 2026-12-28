@@ -142,7 +142,7 @@ Socrat's old Argo root prunes Applications. Retire it without cascading
 before merging the removal of its child Application declarations. The
 Rancher Application has additional post-delete finalizers. Clear the
 reviewed finalizers before retiring it to prevent cleanup hooks. The
-[Socrat cutover plan](https://github.com/markmelix/homelab/pull/1080)
+[Socrat cutover plan](https://github.com/alchemmist/homelab/pull/1080)
 covers these ordering constraints, live checks and rollback.
 
 ### Controller direction
