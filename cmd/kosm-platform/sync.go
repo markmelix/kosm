@@ -70,10 +70,6 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 		return err
 	}
 
-	if config.expectedRevision != "" && revision != config.expectedRevision {
-		return fmt.Errorf("%w: expected %s, got %s", errStackRevision, config.expectedRevision, revision)
-	}
-
 	log.Printf("Reconciling stack at %s", revision)
 
 	stack, err := loadStack(config, dir)
@@ -145,8 +141,21 @@ func checkout(ctx context.Context, config settings, dir string) (string, error) 
 	head.Args = append(head.Args, "rev-parse", "HEAD")
 
 	revision, err := command(head, nil)
+	if err != nil {
+		return "", err
+	}
 
-	return strings.TrimSpace(string(revision)), err
+	actual := strings.TrimSpace(string(revision))
+	if config.expectedRevision != "" && actual != config.expectedRevision {
+		return "", fmt.Errorf(
+			"%w: expected %s, got %s",
+			errStackRevision,
+			config.expectedRevision,
+			actual,
+		)
+	}
+
+	return actual, nil
 }
 
 func loadStack(config settings, dir string) (stack, error) {

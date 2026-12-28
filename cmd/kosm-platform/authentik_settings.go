@@ -22,6 +22,8 @@ const (
 	secretNameKey            = "secretName"
 )
 
+const timeoutSecondsKey = "timeoutSeconds"
+
 type authentikSettings struct {
 	Enabled        *bool               `toml:"enabled"`
 	URL            string              `toml:"url"`
@@ -232,12 +234,12 @@ func (a *authentikSettings) workloadValues(
 	}
 
 	if specs.StartupTimeout > 0 {
-		values["startupProbe"] = map[string]int{"timeoutSeconds": specs.StartupTimeout}
+		values["startupProbe"] = map[string]int{timeoutSecondsKey: specs.StartupTimeout}
 	}
 
 	if specs.LivenessTimeout != 0 && specs.LivenessFailures != 0 {
 		values["livenessProbe"] = map[string]int{
-			"timeoutSeconds": specs.LivenessTimeout, "failureThreshold": specs.LivenessFailures,
+			timeoutSecondsKey: specs.LivenessTimeout, "failureThreshold": specs.LivenessFailures,
 		}
 	}
 

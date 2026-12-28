@@ -328,7 +328,7 @@ func rancherStartupProbe() map[string]int {
 	return map[string]int{
 		"failureThreshold": failures,
 		"periodSeconds":    period,
-		"timeoutSeconds":   timeout,
+		timeoutSecondsKey:  timeout,
 	}
 }
 
