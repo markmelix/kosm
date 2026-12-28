@@ -8,8 +8,7 @@ import (
 
 func TestPostgresManifest(t *testing.T) {
 	t.Parallel()
-	const base = `version=1
-[service]
+	const base = `[service]
 name="hello"
 port=8080
 `
@@ -45,5 +44,24 @@ cluster="test-db"
 			(config.Postgres.Cluster != scenario.cluster || config.Postgres.Retention != scenario.policy) {
 			t.Fatalf("incorrect binding for %q", scenario.section)
 		}
+	}
+}
+
+func TestLegacyManifestVersion(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "kosm.toml")
+	err := os.WriteFile(file, []byte(`version = 1
+[service]
+name = "hello"
+port = 8080
+`), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = parseManifest(file)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
