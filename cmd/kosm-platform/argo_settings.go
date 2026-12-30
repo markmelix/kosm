@@ -46,7 +46,7 @@ type argoWorkload struct {
 	Replicas  int               `toml:"replicas"`
 	CPU       string            `toml:"cpu"`
 	Memory    string            `toml:"memory"`
-	MemoryMax string            `toml:"memory_max"`
+	MemoryLimit string            `toml:"memory_limit"`
 	Env       map[string]string `toml:"env"`
 }
 
@@ -339,8 +339,8 @@ func (w argoWorkload) helmValues() map[string]any {
 		argoMap(values, resourcesKey)[requestsKey] = requests
 	}
 
-	if w.MemoryMax != "" {
-		argoMap(values, resourcesKey)[limitsKey] = map[string]string{memoryKey: w.MemoryMax}
+	if w.MemoryLimit != "" {
+		argoMap(values, resourcesKey)[limitsKey] = map[string]string{memoryKey: w.MemoryLimit}
 	}
 
 	if len(w.Env) != 0 {
