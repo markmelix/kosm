@@ -1,4 +1,4 @@
-package main
+package platform
 
 import (
 	"fmt"
@@ -42,12 +42,12 @@ type argoAccess struct {
 }
 
 type argoWorkload struct {
-	Node      string            `toml:"node"`
-	Replicas  int               `toml:"replicas"`
-	CPU       string            `toml:"cpu"`
-	Memory    string            `toml:"memory"`
+	Node        string            `toml:"node"`
+	Replicas    int               `toml:"replicas"`
+	CPU         string            `toml:"cpu"`
+	Memory      string            `toml:"memory"`
 	MemoryLimit string            `toml:"memory_limit"`
-	Env       map[string]string `toml:"env"`
+	Env         map[string]string `toml:"env"`
 }
 
 type argoGrafana struct {
