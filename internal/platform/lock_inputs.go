@@ -193,7 +193,7 @@ func rewriteImages(object planObject, resolve func(string) (string, error)) erro
 	spec := mapping(object["spec"])
 
 	switch object[kindKey] {
-	case deploymentKind, "StatefulSet", "DaemonSet", "ReplicaSet", "Job":
+	case deploymentKind, statefulSetKind, "DaemonSet", "ReplicaSet", "Job":
 		spec = mapping(mapping(spec["template"])["spec"])
 	case "CronJob":
 		spec = mapping(mapping(mapping(mapping(spec["jobTemplate"])["spec"])["template"])["spec"])

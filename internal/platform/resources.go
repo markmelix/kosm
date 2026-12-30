@@ -46,7 +46,7 @@ func replicatedPod(object planObject) (int64, planObject) {
 	spec := mapping(object["spec"])
 
 	switch object[kindKey] {
-	case deploymentKind, "StatefulSet", "ReplicaSet":
+	case deploymentKind, statefulSetKind, "ReplicaSet":
 		replicas, ok := spec["replicas"].(float64)
 		if !ok {
 			replicas = 1
