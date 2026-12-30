@@ -62,13 +62,22 @@ func prepareAuthentik(ctx context.Context, stack stack) error {
 }
 
 func initializeAuthentik(ctx context.Context, namespace string) error {
+	err := ensureIntegrationNamespace(ctx, namespace)
+	if err != nil {
+		return err
+	}
+
+	return ensureAuthentikCredentials(ctx, namespace)
+}
+
+func ensureIntegrationNamespace(ctx context.Context, namespace string) error {
 	manifest := map[string]any{
 		apiVersionKey: "v1", kindKey: "Namespace",
 		metadataKey: map[string]string{argoNameKey: namespace},
 	}
 	input, err := json.Marshal(manifest)
 	if err != nil {
-		return fmt.Errorf("encode Authentik namespace: %w", err)
+		return fmt.Errorf("encode integration namespace: %w", err)
 	}
 
 	_, err = command(exec.CommandContext(ctx, "kubectl", "apply", "--server-side",
@@ -77,7 +86,7 @@ func initializeAuthentik(ctx context.Context, namespace string) error {
 		return err
 	}
 
-	return ensureAuthentikCredentials(ctx, namespace)
+	return nil
 }
 
 func ensureAuthentikCredentials(ctx context.Context, namespace string) error {

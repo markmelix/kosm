@@ -96,3 +96,11 @@ func ExternalChartValuesForTest(dir, namespace string) (string, any, error) {
 
 	return resolved.Name, resolved.ChartSettings["replicas"], nil
 }
+
+func LockedRedisPreflightForTest(ctx context.Context, adopt bool) error {
+	if adopt {
+		return preflightLockedRedis(ctx, adoptMode)
+	}
+
+	return preflightLockedRedis(ctx, syncMode)
+}

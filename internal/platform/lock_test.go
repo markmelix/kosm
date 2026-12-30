@@ -171,3 +171,54 @@ settings.replicas = 2
 		t.Fatal("expected an external chart in a foreign namespace to be rejected")
 	}
 }
+
+func TestLockedRedisBootstrapNeverReplacesLiveCredentials(t *testing.T) {
+	fixture := t.TempDir()
+	t.Setenv("PATH", fixture+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("REDIS_FIXTURE", fixture)
+	writeFixture(t, fixture, "kubectl", `#!/bin/sh
+set -eu
+case "$1" in
+get)
+  if test "$2" = secret && test -f "$REDIS_FIXTURE/created"; then
+    printf 'secret/argocd-redis\n'
+  fi
+  if test "$2" = deployment && test -f "$REDIS_FIXTURE/active"; then
+    printf 'deployment/argo-cd-argocd-redis\n'
+  fi
+  ;;
+apply)
+  cat >/dev/null
+  ;;
+create)
+  test ! -f "$REDIS_FIXTURE/created"
+  grep -q '"auth":'
+  touch "$REDIS_FIXTURE/created"
+  ;;
+esac
+`)
+	platform.MakeExecutableForTest(t, fixture, "kubectl")
+
+	err := platform.LockedRedisPreflightForTest(t.Context(), true)
+	if err == nil {
+		t.Fatal("adoption must require existing Redis credentials")
+	}
+
+	writeFixture(t, fixture, "active", "")
+	err = platform.LockedRedisPreflightForTest(t.Context(), false)
+	if err == nil {
+		t.Fatal("must not generate a replacement for a live deployment")
+	}
+
+	err = os.Remove(filepath.Join(fixture, "active"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		err = platform.LockedRedisPreflightForTest(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

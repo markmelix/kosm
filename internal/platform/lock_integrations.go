@@ -2,14 +2,19 @@ package platform
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 )
 
 var (
+	errLostRedis = errors.New(
+		"restore the existing argo CD redis secret before reconciling its deployment",
+	)
 	errLockedRedis = errors.New(
-		"locked Argo CD deployment requires its existing argocd-redis Secret",
+		"argo CD adoption requires its existing argocd-redis secret",
 	)
 	errLockedOIDC = errors.New(
 		"the live Argo CD client ID differs from the locked OIDC relationship",
@@ -49,22 +54,10 @@ func (plan integrationPlan) preflight(ctx context.Context, scope LockScope, mode
 	}
 
 	if plan.ArgoRequiresRedis {
-		_, err := secureKubectl(
-			ctx,
-			nil,
-			"get",
-			"secret",
-			"argocd-redis",
-			"-n",
-			argoNamespace,
-			"-o",
-			"name",
-		)
+		err := preflightLockedRedis(ctx, mode)
 		if err != nil {
-			return errLockedRedis
+			return err
 		}
-
-		log.Print("Argo Redis initialization skipped because argocd-redis exists")
 	}
 
 	if plan.ArgoOIDCClientID != "" {
@@ -84,6 +77,80 @@ func (plan integrationPlan) preflight(ctx context.Context, scope LockScope, mode
 		log.Print("Authentik bootstrap will ensure its runtime credentials")
 		if !mode.dryRun() {
 			return initializeAuthentik(ctx, plan.AuthentikBootstrapNamespace)
+		}
+	}
+
+	return nil
+}
+
+func preflightLockedRedis(ctx context.Context, mode applyMode) error {
+	exists, err := lockedRedisExists(ctx)
+	if err != nil {
+		return err
+	}
+
+	if exists {
+		log.Print("Argo Redis initialization skipped because argocd-redis exists")
+
+		return nil
+	}
+
+	if mode.force() {
+		return errLockedRedis
+	}
+
+	active, err := lockedArgoResourceExists(ctx, "deployment", "argo-cd-argocd-redis")
+	if err != nil {
+		return err
+	}
+
+	if active {
+		return errLostRedis
+	}
+
+	log.Print("Argo Redis initialization will create argocd-redis because it is absent")
+	if mode.dryRun() {
+		return nil
+	}
+
+	return createLockedRedisSecret(ctx)
+}
+
+func lockedRedisExists(ctx context.Context) (bool, error) {
+	return lockedArgoResourceExists(ctx, secretKey, "argocd-redis")
+}
+
+func lockedArgoResourceExists(ctx context.Context, kind, name string) (bool, error) {
+	output, err := secureKubectl(ctx, nil, "get", kind, name,
+		"--ignore-not-found", "-n", argoNamespace, "-o", "name")
+	if err != nil {
+		return false, err
+	}
+
+	return len(output) != 0, nil
+}
+
+func createLockedRedisSecret(ctx context.Context) error {
+	err := ensureIntegrationNamespace(ctx, argoNamespace)
+	if err != nil {
+		return err
+	}
+
+	secret := map[string]any{
+		apiVersionKey: "v1", kindKey: secretKind, typeKey: "Opaque",
+		metadataKey:  map[string]string{argoNameKey: "argocd-redis", namespaceKey: argoNamespace},
+		"stringData": map[string]string{"auth": rand.Text() + rand.Text()},
+	}
+	input, err := json.Marshal(secret)
+	if err != nil {
+		return errLockedRedis
+	}
+
+	_, err = secureKubectl(ctx, input, createKey, "-f", "-", "-o", "name")
+	if err != nil {
+		exists, lookupErr := lockedRedisExists(ctx)
+		if lookupErr != nil || !exists {
+			return err
 		}
 	}
 

@@ -78,8 +78,9 @@ revision and the matching fingerprint before transferring field
 ownership. Scheduled platform sync uses ordinary server-side apply and
 surfaces conflicts. Its configuration can require a checked-in lock.
 
-The Socrat pilot adopts existing storage and identity state. Its locked
-Argo CD plan expects the existing Redis Secret, and other Secret
-references require either the corresponding bootstrap integration or
-an operator-restored Secret. The pilot runbook provides the recovery
+The Socrat pilot adopts existing storage and identity state. Its adoption step
+requires the existing Argo CD Redis Secret. A fresh locked deployment
+initializes the Redis Secret when absent, and other Secret references
+require the corresponding bootstrap integration or an operator-restored
+Secret. The pilot runbook provides the recovery
 render and rollback procedure for the existing cluster.
