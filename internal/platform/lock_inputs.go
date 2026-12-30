@@ -15,6 +15,7 @@ import (
 )
 
 var (
+	errIrregularInput   = errors.New("lock input is not a regular file")
 	errImageDigest      = errors.New("could not resolve an immutable image digest")
 	errRefreshComponent = errors.New("requested update component does not exist")
 )
@@ -74,7 +75,7 @@ func hashSource(root *os.Root, hash io.Writer, name string) error {
 	}
 
 	if !info.Mode().IsRegular() {
-		return nil
+		return fmt.Errorf("%w: %s", errIrregularInput, name)
 	}
 
 	file, err := root.Open(name)
