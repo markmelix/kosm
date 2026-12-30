@@ -3,29 +3,30 @@ package platform
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
-
-const webConfigMapName = "authentik-ui-language-v2"
 
 type authentikBlueprint struct {
 	Name string `toml:"name"`
 	File string `toml:"file"`
 }
 
-var pgAdminDatabaseName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,55}$`)
+type mountedFile struct {
+	Name      string `toml:"name"`
+	ConfigMap string `toml:"config_map"`
+	File      string `toml:"file"`
+	Key       string `toml:"key"`
+	Mount     string `toml:"mount"`
+	Workload  string `toml:"workload"`
+	Immutable bool   `toml:"immutable"`
+}
 
 func (a *authentikSettings) extensionObjects(dir string) ([]map[string]any, []string, error) {
 	root, err := os.OpenRoot(dir)
@@ -52,19 +53,17 @@ func (a *authentikSettings) extensionObjects(dir string) ([]map[string]any, []st
 		names = append(names, blueprint.Name)
 	}
 
-	objects, names, err = appendPgAdminGroups(root.FS(), ext.PgAdminDatabases, objects, names)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if ext.WebSettings != "" {
-		data, err := fs.ReadFile(root.FS(), ext.WebSettings)
+	for _, asset := range ext.MountedFiles {
+		data, err := fs.ReadFile(root.FS(), asset.File)
 		if err != nil {
-			return nil, nil, fmt.Errorf("read Authentik web settings: %w", err)
+			return nil, nil, fmt.Errorf("read authentik mounted file: %w", err)
 		}
 
-		settings := authentikConfigMap(webConfigMapName, "ui_language.py", string(data))
-		settings["immutable"] = true
+		settings := authentikConfigMap(asset.ConfigMap, asset.Key, string(data))
+		if asset.Immutable {
+			settings["immutable"] = true
+		}
+
 		objects = append(objects, settings)
 	}
 
@@ -79,128 +78,8 @@ func authentikConfigMap(name, key, data string) map[string]any {
 	}
 }
 
-func appendPgAdminGroups(
-	root fs.FS, source string, objects []map[string]any, names []string,
-) ([]map[string]any, []string, error) {
-	if source == "" {
-		return objects, names, nil
-	}
-
-	data, err := fs.ReadFile(root, source)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read pgAdmin database inventory: %w", err)
-	}
-
-	var inventory struct {
-		Databases map[string][]string `yaml:"pgadminDatabases"`
-	}
-
-	err = yaml.Unmarshal(data, &inventory)
-	if err != nil {
-		return nil, nil, fmt.Errorf("decode pgAdmin database inventory: %w", err)
-	}
-
-	groups, err := pgAdminGroups(inventory.Databases)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	const name = "authentik-pgadmin-groups"
-
-	return append(
-			objects,
-			authentikConfigMap(name, "pgadmin-groups.yaml", groups),
-		), append(
-			names,
-			name,
-		), nil
-}
-
-func pgAdminGroups(inventory map[string][]string) (string, error) {
-	var blueprint strings.Builder
-	blueprint.WriteString("version: 1\nmetadata:\n  name: Socrat pgAdmin database groups\nentries:")
-	if len(inventory) == 0 {
-		return blueprint.String() + " []\n", nil
-	}
-
-	seen := make(map[string]bool)
-	for _, cluster := range slices.Sorted(maps.Keys(inventory)) {
-		for _, database := range inventory[cluster] {
-			key, err := pgAdminGroupKey(cluster, database, seen)
-			if err != nil {
-				return "", err
-			}
-
-			for _, role := range []string{"reader", "writer"} {
-				fmt.Fprintf(&blueprint, "\n  - model: authentik_core.group\n    state: created\n"+
-					"    identifiers: {name: %q}\n    attrs: {is_superuser: false}", "pgadmin-"+role+"-"+key)
-			}
-		}
-	}
-
-	return blueprint.String() + "\n", nil
-}
-
-func pgAdminGroupKey(cluster, database string, seen map[string]bool) (string, error) {
-	if !pgAdminDatabaseName.MatchString(database) || strings.HasPrefix(database, "pg_") ||
-		slices.Contains(
-			[]string{"pgadmin", "pgadmin_wishlist", "template0", "template1"},
-			database,
-		) {
-		return "", fmt.Errorf("%w: pgAdmin database %q", errInvalidModule, database)
-	}
-
-	key := database
-	if database == "postgres" || database == "app" {
-		key = cluster + "-" + database
-	}
-
-	if seen[key] {
-		return "", fmt.Errorf("%w: duplicate pgAdmin database identity %q", errInvalidModule, key)
-	}
-
-	seen[key] = true
-
-	return key, nil
-}
-
-func (a *authentikSettings) configureWebExtensions(server, worker map[string]any) {
+func (a *authentikSettings) configureExtensions(server, worker map[string]any) {
 	ext := a.Extensions
-	var env []map[string]string
-	if ext.WebSettings != "" {
-		server["volumes"] = []map[string]any{
-			{
-				argoNameKey: "ui-language",
-				"configMap": map[string]string{argoNameKey: webConfigMapName},
-			},
-		}
-		server["volumeMounts"] = []map[string]any{{
-			argoNameKey: "ui-language", mountPathKey: "/authentik/root/ui_language.py",
-			"subPath": "ui_language.py", readOnlyKey: true,
-		}}
-		env = append(
-			env,
-			map[string]string{
-				argoNameKey: "DJANGO_SETTINGS_MODULE",
-				valueKey:    "authentik.root.ui_language",
-			},
-		)
-	}
-
-	if ext.DisableWebJIT {
-		options := base64.StdEncoding.EncodeToString([]byte(`{"options":"-c jit=off"}`))
-		env = append(
-			env,
-			map[string]string{
-				argoNameKey: "AUTHENTIK_POSTGRESQL__CONN_OPTIONS",
-				valueKey:    options,
-			},
-		)
-	}
-
-	if len(env) != 0 {
-		server["env"] = env
-	}
 
 	if ext.OptionalBlueprint != "" {
 		name := "blueprints-cm-" + ext.OptionalBlueprint
@@ -217,6 +96,25 @@ func (a *authentikSettings) configureWebExtensions(server, worker map[string]any
 				readOnlyKey:  true,
 			},
 		}
+	}
+
+	for _, asset := range ext.MountedFiles {
+		target := server
+		if asset.Workload == workerKey {
+			target = worker
+		}
+
+		volumes, _ := target["volumes"].([]map[string]any)
+		mounts, _ := target["volumeMounts"].([]map[string]any)
+		target["volumes"] = append(volumes, map[string]any{
+			argoNameKey: asset.Name, "configMap": map[string]string{argoNameKey: asset.ConfigMap},
+		})
+		target["volumeMounts"] = append(mounts, map[string]any{
+			argoNameKey:  asset.Name,
+			mountPathKey: asset.Mount,
+			"subPath":    asset.Key,
+			readOnlyKey:  true,
+		})
 	}
 }
 

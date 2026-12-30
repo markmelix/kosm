@@ -43,6 +43,8 @@ type settings struct {
 	imagePrefix      string
 	runtimePath      string
 	expectedRevision string
+	offline          bool
+	requireLock      bool
 	adoptionPlan     string
 }
 
@@ -73,6 +75,20 @@ func syncStack(ctx context.Context, config settings, mode applyMode) error {
 
 	log.Printf("Reconciling stack at %s", revision)
 
+	filename := filepath.Join(dir, LockName)
+	_, err = os.Stat(filename)
+	if err == nil {
+		return syncLockedStack(ctx, config, filename, revision, mode)
+	}
+
+	if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check stack lock: %w", err)
+	}
+
+	if config.requireLock {
+		return fmt.Errorf("required stack lock: %w", err)
+	}
+
 	stack, err := loadStack(config, dir)
 	if err != nil {
 		return err
@@ -81,7 +97,47 @@ func syncStack(ctx context.Context, config settings, mode applyMode) error {
 	return reconcileStack(ctx, config, stack, dir, revision, mode)
 }
 
-func reconcileStack(ctx context.Context, config settings, stack stack, dir, revision string, mode applyMode) error {
+func syncLockedStack(
+	ctx context.Context,
+	config settings,
+	filename, revision string,
+	mode applyMode,
+) error {
+	scope := LockScope{Namespace: "", Platform: true}
+	plan, entries, err := lockedManifests(filename, scope)
+	if err != nil {
+		return err
+	}
+
+	if plan.RuntimePath != config.runtimePath {
+		return errStaleLock
+	}
+
+	err = reconcileLock(ctx, plan, entries, config, scope, mode)
+	if err != nil {
+		return err
+	}
+
+	logStackResult(revision, mode)
+
+	return nil
+}
+
+func logStackResult(revision string, mode applyMode) {
+	if mode.dryRun() {
+		log.Printf("Server dry run passed for stack at %s", revision)
+	} else {
+		log.Printf("Applied stack at %s", revision)
+	}
+}
+
+func reconcileStack(
+	ctx context.Context,
+	config settings,
+	stack stack,
+	dir, revision string,
+	mode applyMode,
+) error {
 	err := adoptArgoClientID(ctx, &stack)
 	if err != nil {
 		return err
@@ -225,7 +281,7 @@ func renderStack(
 
 	manifests := make([]manifest, 0, len(stack.Modules)+len(stack.Services))
 	for _, module := range stack.Modules {
-		data, err := renderModule(ctx, dir, module)
+		data, err := renderModule(ctx, dir, module, config.offline)
 		if err != nil {
 			return nil, fmt.Errorf("render module %s: %w", module.Name, err)
 		}
@@ -241,17 +297,17 @@ func renderStack(
 	return appendServices(manifests, stack.Services, config.namespace)
 }
 
-func renderModule(ctx context.Context, dir string, module module) ([]byte, error) {
+func renderModule(ctx context.Context, dir string, module module, offline bool) ([]byte, error) {
 	if module.builtinAuthentik() {
-		return renderAuthentik(ctx, dir, module)
+		return renderAuthentik(ctx, dir, module, offline)
 	}
 
 	if module.Name == argoCD {
-		return renderArgo(ctx, module)
+		return renderArgo(ctx, module, offline)
 	}
 
-	if module.Chart != "" {
-		return renderChart(ctx, dir, module)
+	if module.Chart != "" || module.Source.Declaration != "" {
+		return renderChartSource(ctx, dir, module)
 	}
 
 	if module.Glob {

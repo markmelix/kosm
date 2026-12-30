@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"github.com/BurntSushi/toml"
 	"github.com/markmelix/kosm/internal/api"
@@ -25,26 +26,31 @@ var (
 )
 
 type stack struct {
-	Services map[string]service
-	Modules  []module
+	Defaults    stackDefaults
+	Connections map[string]databaseConnection
+	Services    map[string]service
+	Modules     []module
 }
 
 type module struct {
-	Name          string             `toml:"-"`
-	Enabled       *bool              `toml:"enabled"`
-	Path          string             `toml:"path"`
-	Manifest      string             `toml:"manifest"`
-	Chart         string             `toml:"chart"`
-	Namespace     string             `toml:"namespace"`
-	Values        string             `toml:"values"`
-	ArgoValues    map[string]any     `toml:"-"`
-	Argo          *argoSettings      `toml:"-"`
-	URL           string             `toml:"url"`
-	ValuesFiles   []string           `toml:"values_files"`
-	SkipHooks     bool               `toml:"skip_hooks"`
-	Identity      *authentikSettings `toml:"-"`
-	Glob          bool               `toml:"-"`
-	ChartSettings map[string]any     `toml:"-"`
+	Instance       string             `toml:"-"`
+	Name           string             `toml:"-"`
+	Enabled        *bool              `toml:"enabled"`
+	Path           string             `toml:"path"`
+	Manifest       string             `toml:"manifest"`
+	Chart          string             `toml:"chart"`
+	Namespace      string             `toml:"namespace"`
+	Values         string             `toml:"values"`
+	ArgoValues     map[string]any     `toml:"-"`
+	Argo           *argoSettings      `toml:"-"`
+	URL            string             `toml:"url"`
+	ValuesFiles    []string           `toml:"values_files"`
+	SkipHooks      bool               `toml:"skip_hooks"`
+	Identity       *authentikSettings `toml:"-"`
+	Glob           bool               `toml:"-"`
+	Source         chartSource        `toml:"source"`
+	InlineSettings bool               `toml:"-"`
+	ChartSettings  map[string]any     `toml:"settings"`
 }
 
 type service struct {
@@ -66,7 +72,7 @@ func readStack(file, imagePrefix string) (stack, error) {
 		return config, err
 	}
 
-	err = validateStackFields(metadata)
+	err = validateStackFields(metadata, config.Modules)
 	if err != nil {
 		return config, err
 	}
@@ -79,9 +85,16 @@ func readStack(file, imagePrefix string) (stack, error) {
 	return config, validateServices(config.Services, imagePrefix)
 }
 
-func validateStackFields(metadata toml.MetaData) error {
+func validateStackFields(metadata toml.MetaData, modules []module) error {
 	for _, key := range metadata.Undecoded() {
 		if len(key) == 1 && key[0] == "version" {
+			continue
+		}
+
+		if len(key) > 2 && key[1] == "settings" &&
+			slices.ContainsFunc(modules, func(module module) bool {
+				return module.Instance == key[0] && module.InlineSettings
+			}) {
 			continue
 		}
 
@@ -92,7 +105,12 @@ func validateStackFields(metadata toml.MetaData) error {
 }
 
 func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (stack, error) {
-	config := stack{Services: make(map[string]service), Modules: nil}
+	var config stack
+	config.Services = make(map[string]service)
+	err := config.decodeSharedSettings(metadata, tables)
+	if err != nil {
+		return config, err
+	}
 
 	for _, key := range metadata.Keys() {
 		name := key[0]
@@ -112,17 +130,40 @@ func decodeStack(metadata *toml.MetaData, tables map[string]toml.Primitive) (sta
 	return config, nil
 }
 
+func (s *stack) decodeSharedSettings(
+	metadata *toml.MetaData,
+	tables map[string]toml.Primitive,
+) error {
+	for name, target := range map[string]any{"defaults": &s.Defaults, "connections": &s.Connections} {
+		table, exists := tables[name]
+		if !exists {
+			continue
+		}
+
+		err := metadata.PrimitiveDecode(table, target)
+		if err != nil {
+			return fmt.Errorf("decode stack %s: %w", name, err)
+		}
+
+		delete(tables, name)
+	}
+
+	return nil
+}
+
 func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml.Primitive) error {
-	if name == argoCD {
-		return s.decodeArgo(metadata, table)
+	moduleType, err := componentType(metadata, name, table)
+	if err != nil {
+		return err
 	}
 
-	if name == authentikComponent {
-		return s.decodeAuthentik(metadata, table)
-	}
-
-	if name == harborComponent || name == rancherComponent {
-		return s.decodeNativeChart(metadata, name, table)
+	switch moduleType {
+	case argoCD:
+		return s.decodeArgo(metadata, name, table)
+	case authentikComponent:
+		return s.decodeAuthentik(metadata, name, table)
+	case harborComponent, rancherComponent:
+		return s.decodeNativeChart(metadata, name, moduleType, table)
 	}
 
 	if metadata.IsDefined(name, "image") || metadata.IsDefined(name, "port") {
@@ -142,12 +183,14 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 
 	var module module
 
-	err := metadata.PrimitiveDecode(table, &module)
+	err = metadata.PrimitiveDecode(table, &module)
 	if err != nil {
 		return fmt.Errorf("decode module: %w", err)
 	}
 
 	module.Name = name
+	module.Instance = name
+	module.InlineSettings = module.ChartSettings != nil
 	err = module.configureSource()
 	if err != nil {
 		return err
@@ -160,12 +203,53 @@ func (s *stack) decodeComponent(metadata *toml.MetaData, name string, table toml
 	return nil
 }
 
+func componentType(metadata *toml.MetaData, name string, table toml.Primitive) (string, error) {
+	var selector struct {
+		Module string `toml:"module"`
+	}
+
+	err := metadata.PrimitiveDecode(table, &selector)
+	if err != nil {
+		return "", fmt.Errorf("decode module type: %w", err)
+	}
+
+	if selector.Module == "" {
+		return name, nil
+	}
+
+	if !helmReleaseName.MatchString(name) || !slices.Contains(
+		[]string{argoCD, authentikComponent, harborComponent, rancherComponent},
+		selector.Module,
+	) {
+		return "", fmt.Errorf(
+			"%w: module type %q or instance name %q",
+			errInvalidModule,
+			selector.Module,
+			name,
+		)
+	}
+
+	return selector.Module, nil
+}
+
+func (s *stack) checkSingleton(release string) error {
+	for _, component := range s.Modules {
+		if component.Name == release {
+			return fmt.Errorf("%w: only one %s module is supported", errInvalidModule, release)
+		}
+	}
+
+	return nil
+}
+
 func (m *module) validSource() bool {
-	if m.Chart != "" {
+	if m.Chart != "" || m.Source.Declaration != "" {
 		return m.validChart()
 	}
 
-	if m.Namespace != "" || m.Values != "" || len(m.ValuesFiles) != 0 || m.SkipHooks {
+	if m.Source.Repository != "" || m.Source.Commit != "" || m.Namespace != "" || m.Values != "" ||
+		len(m.ValuesFiles) != 0 ||
+		m.SkipHooks {
 		return false
 	}
 
@@ -193,9 +277,17 @@ func validateServices(services map[string]service, imagePrefix string) error {
 }
 
 func (m *module) validChart() bool {
-	return helmReleaseName.MatchString(m.Name) && m.Path == "" &&
-		m.Namespace != "" && m.Manifest == "" && filepath.IsLocal(m.Chart) &&
-		filepath.Clean(m.Chart) != "." && validValuesSources(m.Values, m.ValuesFiles)
+	if !helmReleaseName.MatchString(m.Name) || m.Path != "" ||
+		m.Namespace == "" || m.Manifest != "" || !m.Source.valid() {
+		return false
+	}
+
+	if m.Source.Declaration != "" {
+		return m.Chart == "" && m.Values == "" && len(m.ValuesFiles) == 0 && !m.SkipHooks
+	}
+
+	return filepath.IsLocal(m.Chart) && filepath.Clean(m.Chart) != "." &&
+		validValuesSources(m.Values, m.ValuesFiles)
 }
 
 func validValuesSources(single string, files []string) bool {

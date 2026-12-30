@@ -30,7 +30,9 @@ const (
 )
 
 var (
-	errAdoptionPlan    = errors.New("adoption requires the fingerprint from check-adoption and the expected Git revision")
+	errAdoptionPlan = errors.New(
+		"adoption requires the fingerprint from check-adoption and the expected Git revision",
+	)
 	errDuplicateObject = errors.New("resource appears more than once in the platform plan")
 	errInvalidObject   = errors.New("resource has no group, kind or name")
 )
@@ -38,8 +40,12 @@ var (
 var (
 	conflictManager  = regexp.MustCompile(`(?m)[0-9]+ conflicts? with "[A-Za-z0-9._:/-]+"`)
 	conflictField    = regexp.MustCompile(`(?m)^- \.[A-Za-z0-9_./:\[\]"=-]+$`)
-	conflictResource = regexp.MustCompile(`(?m)^Name: "[A-Za-z0-9._-]+", Namespace: "[A-Za-z0-9._-]*"`)
-	errInventoryJSON = errors.New("invalid Kubernetes JSON inventory")
+	conflictResource = regexp.MustCompile(
+		`(?m)^Name: "[A-Za-z0-9._-]+", Namespace: "[A-Za-z0-9._-]*"`,
+	)
+	errRenderedResource = errors.New("could not decode rendered resource")
+	errLiveInventory    = errors.New("could not read live inventory")
+	errInventoryJSON    = errors.New("invalid Kubernetes JSON inventory")
 )
 
 func applyCommand(cmd *exec.Cmd, data []byte) ([]byte, error) {
@@ -55,13 +61,13 @@ func applyCommand(cmd *exec.Cmd, data []byte) ([]byte, error) {
 	text := stderr.String()
 	details := conflictManager.FindAllString(text, -1)
 	if len(details) == 0 {
-		return nil, fmt.Errorf("Kubernetes apply rejected the resource batch: %w", err)
+		return nil, fmt.Errorf("kubernetes apply rejected the resource batch: %w", err)
 	}
 
 	details = append(details, conflictResource.FindAllString(text, -1)...)
 	details = append(details, conflictField.FindAllString(text, -1)...)
 
-	return nil, fmt.Errorf("Kubernetes apply conflict: %s: %w", strings.Join(details, "; "), err)
+	return nil, fmt.Errorf("kubernetes apply conflict: %s: %w", strings.Join(details, "; "), err)
 }
 
 type planObject map[string]any
@@ -94,7 +100,7 @@ func adoptionFingerprint(manifests []manifest) (string, error) {
 			}
 
 			if err != nil {
-				return "", fmt.Errorf("decode rendered resource for %s", entry.name)
+				return "", fmt.Errorf("%w: %s", errRenderedResource, entry.name)
 			}
 
 			err = addPlanObject(inventory, object, entry.namespace)
@@ -137,13 +143,13 @@ func addPlanObject(inventory map[string]planObject, object planObject, namespace
 		return fmt.Errorf("%w: %s", errDuplicateObject, identity)
 	}
 
-	copy := maps.Clone(object)
-	if copy[kindKey] == secretKind {
-		delete(copy, "data")
-		delete(copy, "stringData")
+	redacted := maps.Clone(object)
+	if redacted[kindKey] == secretKind {
+		delete(redacted, "data")
+		delete(redacted, "stringData")
 	}
 
-	inventory[identity] = copy
+	inventory[identity] = redacted
 
 	return nil
 }
@@ -170,14 +176,23 @@ func objectIdentity(object planObject, namespace string) string {
 }
 
 func reviewManifest(ctx context.Context, entry manifest, preview []byte) error {
-	live := exec.CommandContext(ctx, "kubectl", "get", "--ignore-not-found", "-f", "-", "-o", "json")
+	live := exec.CommandContext(
+		ctx,
+		"kubectl",
+		"get",
+		"--ignore-not-found",
+		"-f",
+		"-",
+		"-o",
+		"json",
+	)
 	if entry.namespace != "" {
 		live.Args = append(live.Args, "--namespace="+entry.namespace)
 	}
 
 	output, err := command(live, entry.data)
 	if err != nil {
-		return fmt.Errorf("read live inventory for %s", entry.name)
+		return fmt.Errorf("%w: %s", errLiveInventory, entry.name)
 	}
 
 	return logObjectDiff(output, preview)
@@ -198,7 +213,7 @@ func logObjectDiff(live, preview []byte) error {
 		review := compareObjects(identity, before[identity], after[identity])
 		encoded, err := json.Marshal(review)
 		if err != nil {
-			return fmt.Errorf("encode review for %s", identity)
+			return fmt.Errorf("encode review for %s: %w", identity, err)
 		}
 
 		log.Printf("Plan resource %s", encoded)
@@ -229,9 +244,15 @@ func decodeInventory(data []byte) (map[string]planObject, error) {
 }
 
 func compareObjects(identity string, before, after planObject) objectReview {
-	review := objectReview{Identity: identity, Action: "unchanged", Fields: nil, Before: nil, After: nil}
+	review := objectReview{
+		Identity: identity,
+		Action:   "unchanged",
+		Fields:   nil,
+		Before:   nil,
+		After:    nil,
+	}
 	if before == nil {
-		review.Action = "create"
+		review.Action = createKey
 		review.After = reviewProjection(after)
 
 		return review
@@ -260,7 +281,10 @@ func comparableFields(object planObject) planObject {
 	fields := maps.Clone(object)
 	delete(fields, "status")
 	metadata := mapping(object[metadataKey])
-	fields[metadataKey] = planObject{"labels": metadata["labels"], "annotations": metadata["annotations"]}
+	fields[metadataKey] = planObject{
+		"labels":      metadata["labels"],
+		"annotations": metadata["annotations"],
+	}
 
 	return fields
 }
@@ -272,7 +296,7 @@ func reviewProjection(object planObject) map[string]any {
 		return map[string]any{"selector": spec["selector"], "ports": spec["ports"]}
 	case "PersistentVolumeClaim":
 		return claimProjection(spec)
-	case "StatefulSet":
+	case "StatefulSet", "Deployment":
 		claims := make(map[string]any)
 		for _, item := range array(spec["volumeClaimTemplates"]) {
 			claim := mapping(item)
@@ -280,7 +304,10 @@ func reviewProjection(object planObject) map[string]any {
 			claims[name] = claimProjection(mapping(claim["spec"]))
 		}
 
-		return map[string]any{"claimTemplates": claims, "retention": spec["persistentVolumeClaimRetentionPolicy"]}
+		return map[string]any{
+			"claimTemplates": claims,
+			"retention":      spec["persistentVolumeClaimRetentionPolicy"],
+		}
 	case "Role", "ClusterRole":
 		return map[string]any{"rules": object["rules"]}
 	case "RoleBinding", "ClusterRoleBinding":
@@ -292,12 +319,18 @@ func reviewProjection(object planObject) map[string]any {
 
 func claimProjection(spec planObject) map[string]any {
 	return map[string]any{
-		"volumeName": spec["volumeName"], "storageClassName": spec["storageClassName"],
-		"accessModes": spec["accessModes"], "requestedStorage": mapping(mapping(spec["resources"])["requests"])["storage"],
+		"volumeName":       spec["volumeName"],
+		"storageClassName": spec["storageClassName"],
+		"accessModes":      spec["accessModes"],
+		"requestedStorage": mapping(mapping(spec["resources"])["requests"])["storage"],
 	}
 }
 
 func mapping(value any) planObject {
+	if result, ok := value.(planObject); ok {
+		return result
+	}
+
 	result, _ := value.(map[string]any)
 
 	return result

@@ -1,0 +1,153 @@
+package platform_test
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/markmelix/kosm/internal/platform"
+)
+
+func TestLockIsRepeatableAndKeepsCredentialsOut(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	root := t.TempDir()
+	writeFixture(t, root, "kosm.toml", "[site]\nmanifest = \"objects.yaml\"\n")
+	writeFixture(t, root, "objects.yaml", `apiVersion: v1
+kind: Secret
+metadata:
+  name: private
+  namespace: demo
+stringData:
+  password: fake-test-value-only
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: site
+  namespace: demo
+spec:
+  template:
+    spec:
+      containers:
+        - name: site
+          image: registry.example/site:1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+`)
+	git := exec.CommandContext(ctx, "git", "init", "--quiet")
+	git.Dir = root
+
+	output, err := git.CombinedOutput()
+	if err != nil {
+		t.Fatalf("initialize fixture: %v: %s", err, output)
+	}
+
+	filename := filepath.Join(root, platform.LockName)
+	options := platform.CompileOptions{}
+	err = platform.Compile(ctx, root, filename, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := []byte(fixtureContent(t, root, platform.LockName))
+
+	if bytes.Contains(first, []byte("fake-test-value-only")) ||
+		!bytes.Contains(first, []byte("secretReferences")) {
+		t.Fatal("expected a Secret reference without credential material")
+	}
+
+	options.Check = true
+	err = platform.Compile(ctx, root, filename, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFixture(t, root, "objects.yaml", strings.ReplaceAll(
+		fixtureContent(t, root, "objects.yaml"), "name: site", "name: different",
+	))
+	err = platform.Compile(ctx, root, filename, options)
+	if err == nil {
+		t.Fatal("expected CI check to reject changed input")
+	}
+}
+
+func TestLockedDeploymentRejectsForeignNamespaceBeforeKubectl(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFixture(t, root, platform.LockName, `{
+        "schemaVersion": 1,
+        "objects": [{
+            "identity": "core/Service/foreign/site",
+            "namespace": "foreign",
+            "object": {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "site", "namespace": "foreign"}}
+        }]
+    }`)
+	err := platform.DeployLock(
+		t.Context(), filepath.Join(root, platform.LockName),
+		platform.LockScope{Namespace: "demo", Platform: false},
+	)
+	if err == nil || !strings.Contains(err.Error(), "unauthorized resource") {
+		t.Fatalf("expected a scope rejection, got %v", err)
+	}
+}
+
+func TestPinnedChartIgnoresNewerReleaseFromRepository(t *testing.T) {
+	root := t.TempDir()
+	output := t.TempDir()
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", output+string(os.PathListSeparator)+path)
+	t.Setenv("HELM_FIXTURE", root)
+	writeFixture(t, root, "index", "10.20.14")
+	writeFixture(t, output, "helm", `#!/bin/sh
+set -eu
+case "$1" in
+pull)
+  version=$(cat "$HELM_FIXTURE/index")
+  for arg in "$@"; do
+    case "$arg" in
+    --version=*) version=${arg#--version=} ;;
+    --destination=*) destination=${arg#--destination=} ;;
+    esac
+  done
+  printf '%s' "$version" >"$destination/argo-cd-$version.tgz"
+  ;;
+template)
+  test "$(cat "$3")" = 10.20.14
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: pinned, namespace: argocd}\n'
+  ;;
+esac
+`)
+	platform.MakeExecutableForTest(t, output, "helm")
+
+	platform.VerifyPinnedChartForTest(t.Context(), t, root)
+}
+
+func writeFixture(t *testing.T, root, file, data string) {
+	t.Helper()
+
+	err := os.WriteFile(filepath.Join(root, file), []byte(data), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fixtureContent(t *testing.T, root, file string) string {
+	t.Helper()
+
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+
+	data, err := dir.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
+}

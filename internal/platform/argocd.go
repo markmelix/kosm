@@ -27,10 +27,12 @@ const (
 )
 
 var (
-	errArgoPin       = errors.New("Argo CD requires both a chart version and a lowercase SHA-256 archive digest")
-	errArgoDigest    = errors.New("Argo CD chart archive SHA-256 differs from the declared pin")
-	argoChartVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
-	argoChartDigest  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	errArgoPin = errors.New(
+		"argo CD requires both a chart version and a lowercase SHA-256 archive digest",
+	)
+	errChartArchiveDigest = errors.New("chart archive SHA-256 differs from the declared pin")
+	argoChartVersion      = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	argoChartDigest       = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
 type argoApplication struct {
@@ -38,7 +40,7 @@ type argoApplication struct {
 	Manifest string `toml:"manifest"`
 }
 
-func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error {
+func (s *stack) decodeArgo(metadata *toml.MetaData, instance string, table toml.Primitive) error {
 	var fields map[string]toml.Primitive
 	err := metadata.PrimitiveDecode(table, &fields)
 	if err != nil {
@@ -47,6 +49,7 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 
 	var argo module
 	argo.Name = argoCD
+	argo.Instance = instance
 	argo.Namespace = argoNamespace
 	var settings argoSettings
 	var appPattern string
@@ -55,6 +58,8 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		value := fields[name]
 		switch name {
+		case "module":
+			continue
 		case argoEnabledKey:
 			err = metadata.PrimitiveDecode(value, &argo.Enabled)
 		case "apps":
@@ -68,6 +73,7 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 		}
 	}
 
+	settings.Ingress = settings.Ingress.withDefaults(s.Defaults.Ingress)
 	argo.Argo = &settings
 
 	if appPattern != "" {
@@ -80,7 +86,7 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 	}
 
 	if argo.Enabled == nil || *argo.Enabled {
-		err = settings.validateChartPin()
+		err = s.validateArgoModule(settings)
 		if err != nil {
 			return err
 		}
@@ -90,6 +96,15 @@ func (s *stack) decodeArgo(metadata *toml.MetaData, table toml.Primitive) error 
 	}
 
 	return nil
+}
+
+func (s *stack) validateArgoModule(settings argoSettings) error {
+	err := s.checkSingleton(argoCD)
+	if err != nil {
+		return err
+	}
+
+	return settings.validateChartPin()
 }
 
 func argoApplicationGlob(pattern string, explicitApps int) (module, error) {
@@ -151,25 +166,37 @@ func (a argoSettings) validateChartPin() error {
 		return nil
 	}
 
-	if !argoChartVersion.MatchString(a.ChartVersion) || !argoChartDigest.MatchString(a.ChartSHA256) {
+	if !argoChartVersion.MatchString(a.ChartVersion) ||
+		!argoChartDigest.MatchString(a.ChartSHA256) {
 		return errArgoPin
 	}
 
 	return nil
 }
 
-func (a argoSettings) pullPinnedChart(ctx context.Context, dir string) (string, error) {
-	pull := exec.CommandContext(ctx, "helm", "pull", argoCD, "--repo="+argoRepo,
-		"--version="+a.ChartVersion, "--destination="+dir)
+func pullPinnedChart(
+	ctx context.Context,
+	dir, name, repository, version, digest string,
+) (string, error) {
+	pull := exec.CommandContext(ctx, "helm")
+	pull.Args = append(pull.Args, "pull", name, "--repo="+repository,
+		"--version="+version, "--destination="+dir)
 	_, err := command(pull, nil)
 	if err != nil {
 		return "", err
 	}
 
-	archive := filepath.Join(dir, argoCD+"-"+a.ChartVersion+".tgz")
-	file, err := os.Open(archive)
+	filename := name + "-" + version + ".tgz"
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", fmt.Errorf("open Argo CD chart: %w", err)
+		return "", fmt.Errorf("open chart directory: %w", err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	file, err := root.Open(filename)
+	if err != nil {
+		return "", fmt.Errorf("open chart archive: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
@@ -177,22 +204,26 @@ func (a argoSettings) pullPinnedChart(ctx context.Context, dir string) (string, 
 	hash := sha256.New()
 	_, err = io.Copy(hash, file)
 	if err != nil {
-		return "", fmt.Errorf("hash Argo CD chart: %w", err)
+		return "", fmt.Errorf("hash chart archive: %w", err)
 	}
 
-	if hex.EncodeToString(hash.Sum(nil)) != a.ChartSHA256 {
-		return "", errArgoDigest
+	if hex.EncodeToString(hash.Sum(nil)) != digest {
+		return "", errChartArchiveDigest
 	}
 
-	return archive, nil
+	return filepath.Join(dir, filename), nil
 }
 
-func renderArgo(ctx context.Context, module module) ([]byte, error) {
+func renderArgo(ctx context.Context, module module, offline bool) ([]byte, error) {
 	const namespaceManifest = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: argocd\n---\n"
 
 	render := exec.CommandContext(ctx, "helm", "template", argoCD, argoCD,
 		"--namespace="+argoNamespace, "--include-crds")
 	if module.Argo.ChartVersion == "" {
+		if offline {
+			return nil, errArgoPin
+		}
+
 		render.Args = append(render.Args, "--repo="+argoRepo)
 	} else {
 		dir, err := os.MkdirTemp("", "kosm-argo-chart-")
@@ -202,7 +233,14 @@ func renderArgo(ctx context.Context, module module) ([]byte, error) {
 
 		defer func() { _ = os.RemoveAll(dir) }()
 
-		archive, err := module.Argo.pullPinnedChart(ctx, dir)
+		archive, err := pullPinnedChart(
+			ctx,
+			dir,
+			argoCD,
+			argoRepo,
+			module.Argo.ChartVersion,
+			module.Argo.ChartSHA256,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -222,10 +260,28 @@ func renderArgo(ctx context.Context, module module) ([]byte, error) {
 		render.Args = append(render.Args, "--values=-")
 	}
 
+	if offline {
+		render.Args = append(render.Args, "--no-hooks")
+	} else {
+		err := configureRedisHooks(ctx, render)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	data, err := command(render, input)
+	if err != nil {
+		return nil, err
+	}
+
+	return append([]byte(namespaceManifest), data...), nil
+}
+
+func configureRedisHooks(ctx context.Context, render *exec.Cmd) error {
 	redis, err := command(exec.CommandContext(ctx, "kubectl", "--namespace="+argoNamespace,
 		"get", "secret", "argocd-redis", "--ignore-not-found", "-o", "name"), nil)
 	if err != nil {
-		return nil, fmt.Errorf("check Argo Redis bootstrap: %w", err)
+		return fmt.Errorf("check Argo Redis bootstrap: %w", err)
 	}
 
 	if len(redis) != 0 {
@@ -235,12 +291,7 @@ func renderArgo(ctx context.Context, module module) ([]byte, error) {
 		log.Print("Argo Redis initialization is enabled because argocd-redis is absent")
 	}
 
-	data, err := command(render, input)
-	if err != nil {
-		return nil, err
-	}
-
-	return append([]byte(namespaceManifest), data...), nil
+	return nil
 }
 
 func waitForArgoAPI(ctx context.Context) error {

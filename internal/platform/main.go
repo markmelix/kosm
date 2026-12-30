@@ -11,7 +11,7 @@ import (
 )
 
 var errUsage = errors.New(
-	"usage: kosm-platform sync | kosm-platform check | kosm-platform adopt | kosm-platform check-adoption | kosm-platform validate <kosm.toml>" +
+	"usage: kosm-platform <sync|check|adopt|check-adoption> | kosm-platform validate <kosm.toml>" +
 		" | kosm-platform argo-values <kosm.toml>",
 )
 
@@ -28,6 +28,8 @@ func Run(ctx context.Context, args []string) error {
 			runtimePath:      os.Getenv("KOSM_STACK_RUNTIME_PATH"),
 			expectedRevision: os.Getenv("KOSM_STACK_EXPECTED_REVISION"),
 			adoptionPlan:     os.Getenv("KOSM_STACK_ADOPTION_PLAN"),
+			offline:          false,
+			requireLock:      os.Getenv("KOSM_STACK_REQUIRE_LOCK") == "true",
 		}, applyMode(args[0]))
 	case len(args) == 2 && args[0] == "argo-values":
 		return writeArgoValues(args[1])

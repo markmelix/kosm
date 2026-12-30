@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"os/exec"
+	"regexp"
 )
 
 const (
@@ -18,6 +20,10 @@ const (
 )
 
 var (
+	errAuthentikPin = errors.New(
+		"authentik requires a pinned chart version and archive digest",
+	)
+	authentikChartVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 	errAuthentikURL       = errors.New("authentik URL must be an HTTPS origin")
 	errAuthentikBootstrap = errors.New("could not initialize Authentik namespace or credentials")
 	errAuthentikExisting  = errors.New(
@@ -130,7 +136,65 @@ func ensureAuthentikCredentials(ctx context.Context, namespace string) error {
 	return nil
 }
 
-func renderAuthentik(ctx context.Context, dir string, component module) ([]byte, error) {
+func renderAuthentik(
+	ctx context.Context,
+	dir string,
+	component module,
+	offline bool,
+) ([]byte, error) {
+	values, err := authentikValues(dir, component)
+	if err != nil {
+		return nil, err
+	}
+
+	input, err := json.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("encode Authentik chart values: %w", err)
+	}
+
+	render := exec.CommandContext(ctx, "helm")
+	render.Args = append(render.Args, "template", authentikComponent, authentikComponent,
+		"--namespace="+component.Namespace, "--values=-")
+
+	chart := component.Identity
+	if chart.ChartSHA256 != "" || offline {
+		dir, err := os.MkdirTemp("", "kosm-authentik-chart-")
+		if err != nil {
+			return nil, fmt.Errorf("create authentik chart directory: %w", err)
+		}
+
+		defer func() { _ = os.RemoveAll(dir) }()
+
+		archive, err := pinnedAuthentikChart(ctx, dir, chart)
+		if err != nil {
+			return nil, err
+		}
+
+		render.Args[3] = archive
+	} else {
+		render.Args = append(render.Args, "--repo="+authentikRepo)
+		if chart.Version != "" {
+			render.Args = append(render.Args, "--version="+chart.Version)
+		}
+	}
+
+	data, err := command(render, input)
+	if err != nil {
+		return nil, err
+	}
+
+	if component.Identity.Database.Host != "" {
+		return preserveAuthentikPolicy(ctx, data, component.Identity)
+	}
+
+	return data, nil
+}
+
+func authentikValues(dir string, component module) (map[string]any, error) {
+	if component.Identity.Database.Host != "" {
+		return component.Identity.existingValues(dir)
+	}
+
 	values := map[string]any{
 		authentikComponent: map[string]any{
 			existingSecretKey: map[string]string{secretNameKey: authentikRuntime},
@@ -159,36 +223,25 @@ func renderAuthentik(ctx context.Context, dir string, component module) ([]byte,
 		}
 	}
 
-	if component.Identity.Database.Host != "" {
-		var err error
+	return values, nil
+}
 
-		values, err = component.Identity.existingValues(dir)
-		if err != nil {
-			return nil, err
-		}
+func pinnedAuthentikChart(
+	ctx context.Context,
+	dir string,
+	settings *authentikSettings,
+) (string, error) {
+	if !authentikChartVersion.MatchString(settings.Version) ||
+		!argoChartDigest.MatchString(settings.ChartSHA256) {
+		return "", errAuthentikPin
 	}
 
-	input, err := json.Marshal(values)
-	if err != nil {
-		return nil, fmt.Errorf("encode Authentik chart values: %w", err)
-	}
-
-	render := exec.CommandContext(ctx, "helm")
-	render.Args = append(render.Args, "template", authentikComponent, authentikComponent,
-		"--repo="+authentikRepo, "--namespace="+component.Namespace, "--values=-")
-
-	if component.Identity.Version != "" {
-		render.Args = append(render.Args, "--version="+component.Identity.Version)
-	}
-
-	data, err := command(render, input)
-	if err != nil {
-		return nil, err
-	}
-
-	if component.Identity.Database.Host != "" {
-		return preserveAuthentikPolicy(ctx, data, component.Identity)
-	}
-
-	return data, nil
+	return pullPinnedChart(
+		ctx,
+		dir,
+		authentikComponent,
+		authentikRepo,
+		settings.Version,
+		settings.ChartSHA256,
+	)
 }
