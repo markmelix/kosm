@@ -81,3 +81,18 @@ func MakeExecutableForTest(t *testing.T, root, filename string) {
 		t.Fatal(err)
 	}
 }
+
+func ExternalChartValuesForTest(dir, namespace string) (string, any, error) {
+	var parent module
+	parent.Name = "attached"
+	parent.Namespace = namespace
+	parent.Source.Declaration = "kosm.toml"
+	parent.Source.Component = "site"
+
+	resolved, err := externalChartModule(dir, parent)
+	if err != nil {
+		return "", nil, err
+	}
+
+	return resolved.Name, resolved.ChartSettings["replicas"], nil
+}

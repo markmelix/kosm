@@ -151,3 +151,23 @@ func fixtureContent(t *testing.T, root, file string) string {
 
 	return string(data)
 }
+
+func TestExternalChartKeepsValuesWithinParentNamespace(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFixture(t, root, "kosm.toml", `[site]
+chart = "chart"
+namespace = "product"
+settings.replicas = 2
+`)
+	name, replicas, err := platform.ExternalChartValuesForTest(root, "product")
+	if err != nil || name != "attached" || replicas != int64(2) {
+		t.Fatalf("expected the attached chart's inline settings, got %s %v %v", name, replicas, err)
+	}
+
+	_, _, err = platform.ExternalChartValuesForTest(root, "another")
+	if err == nil {
+		t.Fatal("expected an external chart in a foreign namespace to be rejected")
+	}
+}

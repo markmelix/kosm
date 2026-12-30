@@ -122,7 +122,7 @@ func externalChartModule(dir string, parent module) (module, error) {
 	for _, component := range source.Modules {
 		if component.Name == parent.Source.Component && component.Chart != "" &&
 			component.Source.Repository == "" && component.Namespace == parent.Namespace &&
-			component.ChartSettings == nil {
+			(component.InlineSettings || component.ChartSettings == nil) {
 			component.Name = parent.Name
 
 			return component, nil
