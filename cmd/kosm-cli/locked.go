@@ -5,58 +5,175 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 
 	"github.com/markmelix/kosm/internal/platform"
 )
 
+const (
+	inspectCommand = "inspect"
+	updateCommand  = "update"
+)
+
+type lockOptions struct {
+	compile       platform.CompileOptions
+	platformScope bool
+	locked        bool
+	explain       bool
+}
+
 func lockedCommand(command string, args []string) bool {
-	return command == "render" || command == "diff" ||
-		((command == deployCommand || command == statusCommand) && slices.Contains(args, "--locked"))
+	switch command {
+	case "render", updateCommand, inspectCommand, "resources", "diff":
+		return true
+	case deployCommand, statusCommand:
+		return slices.Contains(args, "--locked")
+	default:
+		return false
+	}
 }
 
 func runLockedCommand(ctx context.Context, command string, args []string) error {
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	namespace := flags.String("namespace", "", "Target namespace")
-	platformScope := flags.Bool("platform", false, "Use operator cluster permissions")
-	locked := flags.Bool("locked", false, "Read the generated kosm.lock")
-	runtime := flags.String("runtime-overlay", "", "Platform runtime overlay path")
-	imagePrefix := flags.String("image-prefix", "", "Expected image repository prefix")
-	check := flags.Bool("check", false, "Verify that the checked-in lock is current")
-	refresh := flags.Bool("refresh", false, "Resolve all mutable image tags again")
-	err := flags.Parse(args)
+	options, positional, err := parseLockOptions(command, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
 
 	if err != nil {
-		return fmt.Errorf("parse %s options: %w", command, err)
+		return err
 	}
 
-	if flags.NArg() != 0 {
-		return errUsage
+	err = executeLockCommand(ctx, command, options, positional)
+	if err != nil {
+		return fmt.Errorf("%s stack: %w", command, err)
 	}
 
-	if command == "render" {
-		err = platform.Compile(ctx, ".", platform.LockName, platform.CompileOptions{
-			Namespace:   *namespace,
-			RuntimePath: *runtime,
-			ImagePrefix: *imagePrefix,
-			Check:       *check,
-			Refresh:     *refresh,
-		})
+	return nil
+}
+
+func parseLockOptions(command string, args []string) (lockOptions, []string, error) {
+	var options lockOptions
+
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.StringVar(&options.compile.Namespace, "namespace", "", "Target namespace")
+	flags.BoolVar(&options.platformScope, "platform", false, "Use operator cluster permissions")
+	flags.BoolVar(&options.locked, "locked", false, "Read the generated kosm.lock")
+	flags.StringVar(
+		&options.compile.RuntimePath,
+		"runtime-overlay",
+		"",
+		"Platform runtime overlay path",
+	)
+	flags.StringVar(
+		&options.compile.ImagePrefix,
+		"image-prefix",
+		"",
+		"Expected image repository prefix",
+	)
+	flags.BoolVar(
+		&options.compile.Check,
+		"check",
+		false,
+		"Verify that the checked-in lock is current",
+	)
+	flags.BoolVar(
+		&options.compile.Refresh,
+		"refresh",
+		false,
+		"Resolve all mutable image tags again",
+	)
+	flags.BoolVar(&options.explain, "explain", false, "Display the source of the effective value")
+	if len(args) > 0 && (command == inspectCommand || command == updateCommand) &&
+		!strings.HasPrefix(args[0], "-") {
+		value := args[0]
+		args = append(append([]string{}, args[1:]...), value)
+	}
+
+	err := flags.Parse(args)
+	if err != nil {
+		return options, nil, fmt.Errorf("parse %s options: %w", command, err)
+	}
+
+	return options, flags.Args(), nil
+}
+
+func executeLockCommand(
+	ctx context.Context,
+	command string,
+	options lockOptions,
+	positional []string,
+) error {
+	switch command {
+	case updateCommand, inspectCommand:
+		return inspectOrUpdate(ctx, command, options, positional)
+	case "render":
+		if len(positional) != 0 {
+			return errUsage
+		}
+
+		err := platform.Compile(ctx, ".", platform.LockName, options.compile)
 		if err != nil {
 			return fmt.Errorf("render lock: %w", err)
 		}
 
 		return nil
-	}
+	case "resources":
+		err := platform.Resources(platform.LockName, os.Stdout)
+		if err != nil {
+			return fmt.Errorf("sum declared resource requests: %w", err)
+		}
 
-	if !*locked {
+		return nil
+	default:
+		return useLock(ctx, command, options, positional)
+	}
+}
+
+func inspectOrUpdate(
+	ctx context.Context,
+	command string,
+	options lockOptions,
+	positional []string,
+) error {
+	if len(positional) != 1 {
 		return errUsage
 	}
 
-	scope := platform.LockScope{Namespace: *namespace, Platform: *platformScope}
+	if command == inspectCommand {
+		err := platform.Inspect("kosm.toml", positional[0], options.explain, os.Stdout)
+		if err != nil {
+			return fmt.Errorf("inspect configuration: %w", err)
+		}
+
+		return nil
+	}
+
+	if options.compile.Check || options.compile.Refresh {
+		return errUsage
+	}
+
+	options.compile.RefreshComponent = positional[0]
+	err := platform.Compile(ctx, ".", platform.LockName, options.compile)
+	if err != nil {
+		return fmt.Errorf("update lock: %w", err)
+	}
+
+	return nil
+}
+
+func useLock(ctx context.Context, command string, options lockOptions, positional []string) error {
+	if !options.locked || len(positional) != 0 {
+		return errUsage
+	}
+
+	scope := platform.LockScope{
+		Namespace: options.compile.Namespace,
+		Platform:  options.platformScope,
+	}
+
+	var err error
 	switch command {
 	case deployCommand:
 		err = platform.DeployLock(ctx, platform.LockName, scope)
@@ -67,8 +184,9 @@ func runLockedCommand(ctx context.Context, command string, args []string) error 
 	default:
 		return errUsage
 	}
+
 	if err != nil {
-		return fmt.Errorf("%s locked stack: %w", command, err)
+		return fmt.Errorf("use locked state: %w", err)
 	}
 
 	return nil

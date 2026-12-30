@@ -203,9 +203,9 @@ func (h harborSettings) helmValues() map[string]any {
 		switch name {
 		case redisKey:
 			values[name] = map[string]any{"internal": component}
-		case registryKey, "registry-controller":
+		case registryKey, registryControllerKey:
 			key := name
-			if name == "registry-controller" {
+			if name == registryControllerKey {
 				key = "controller"
 			}
 
@@ -270,8 +270,10 @@ func (h harborSettings) workload(name string, spec harborWorkload) map[string]an
 	return result
 }
 
+const registryControllerKey = "registry-controller"
+
 func harborRegistryContainer(name string) bool {
-	return name == registryKey || name == "registry-controller"
+	return name == registryKey || name == registryControllerKey
 }
 
 func (h harborSettings) ingress() map[string]any {

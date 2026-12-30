@@ -14,7 +14,10 @@ import (
 	"strings"
 )
 
-var errImageDigest = errors.New("could not resolve an immutable image digest")
+var (
+	errImageDigest      = errors.New("could not resolve an immutable image digest")
+	errRefreshComponent = errors.New("requested update component does not exist")
+)
 
 func sourceFingerprint(ctx context.Context, root string, inputs []string) (string, error) {
 	git := exec.CommandContext(ctx, "git")
@@ -94,9 +97,14 @@ func hashSource(root *os.Root, hash io.Writer, name string) error {
 	return nil
 }
 
-func resolveSources(ctx context.Context, declaration *stack, filename string, refresh bool) error {
+func resolveSources(
+	ctx context.Context,
+	declaration *stack,
+	filename string,
+	options CompileOptions,
+) error {
 	var previous lockedPlan
-	if !refresh {
+	if !options.Refresh {
 		var err error
 		previous, err = readLock(filename)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -104,8 +112,21 @@ func resolveSources(ctx context.Context, declaration *stack, filename string, re
 		}
 	}
 
+	if options.RefreshComponent != "" &&
+		declaration.Services[options.RefreshComponent].Image == "" &&
+		!slices.ContainsFunc(declaration.Modules, func(module module) bool {
+			return module.Instance == options.RefreshComponent
+		}) {
+		return fmt.Errorf("%w: %s", errRefreshComponent, options.RefreshComponent)
+	}
+
 	for index, module := range declaration.Modules {
-		source, err := module.Source.resolve(ctx, previous.Sources[module.Name])
+		prior := previous.Sources[module.Name]
+		if module.Instance == options.RefreshComponent && options.RefreshComponent != "" {
+			prior = chartSource{}
+		}
+
+		source, err := module.Source.resolve(ctx, prior)
 		if err != nil {
 			return fmt.Errorf("resolve source of %s: %w", module.Name, err)
 		}
@@ -116,9 +137,14 @@ func resolveSources(ctx context.Context, declaration *stack, filename string, re
 	return nil
 }
 
-func lockImages(ctx context.Context, plan *lockedPlan, filename string, refresh bool) error {
+func lockImages(
+	ctx context.Context,
+	plan *lockedPlan,
+	filename string,
+	options CompileOptions,
+) error {
 	previous := make(map[string]string)
-	if !refresh {
+	if !options.Refresh {
 		lock, err := readLock(filename)
 		if err == nil {
 			previous = lock.Images
@@ -127,40 +153,27 @@ func lockImages(ctx context.Context, plan *lockedPlan, filename string, refresh 
 		}
 	}
 
+	for _, object := range plan.Objects {
+		if options.RefreshComponent == "" || object.Component != options.RefreshComponent {
+			continue
+		}
+
+		err := rewriteImages(object.Object, func(ref string) (string, error) {
+			if !isPinnedImage(ref) {
+				delete(previous, ref)
+			}
+
+			return ref, nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+
 	plan.Images = make(map[string]string)
 	for _, object := range plan.Objects {
 		err := rewriteImages(object.Object, func(ref string) (string, error) {
-			if isPinnedImage(ref) {
-				selector, _, _ := strings.Cut(ref, "@")
-				if strings.LastIndex(selector, ":") > strings.LastIndex(selector, "/") {
-					plan.Images[selector] = ref
-				}
-
-				return ref, nil
-			}
-
-			digest := plan.Images[ref]
-			if digest == "" {
-				digest = previous[ref]
-			}
-
-			if !strings.HasPrefix(digest, ref+"@") || !isPinnedImage(digest) {
-				crane := exec.CommandContext(ctx, "crane")
-				crane.Args = append(crane.Args, "digest", "--", ref)
-				output, err := command(crane, nil)
-				if err != nil {
-					return "", fmt.Errorf("%w for %s", errImageDigest, ref)
-				}
-
-				digest = ref + "@" + strings.TrimSpace(string(output))
-				if !isPinnedImage(digest) {
-					return "", fmt.Errorf("%w for %s", errImageDigest, ref)
-				}
-			}
-
-			plan.Images[ref] = digest
-
-			return digest, nil
+			return resolveImage(ctx, ref, plan.Images, previous)
 		})
 		if err != nil {
 			return err
@@ -180,7 +193,7 @@ func rewriteImages(object planObject, resolve func(string) (string, error)) erro
 	spec := mapping(object["spec"])
 
 	switch object[kindKey] {
-	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job":
+	case deploymentKind, "StatefulSet", "DaemonSet", "ReplicaSet", "Job":
 		spec = mapping(mapping(spec["template"])["spec"])
 	case "CronJob":
 		spec = mapping(mapping(mapping(mapping(spec["jobTemplate"])["spec"])["template"])["spec"])
@@ -217,4 +230,42 @@ func rewriteImage(object planObject, resolve func(string) (string, error)) error
 	object["image"] = pinned
 
 	return nil
+}
+
+func resolveImage(
+	ctx context.Context,
+	ref string,
+	images, previous map[string]string,
+) (string, error) {
+	if isPinnedImage(ref) {
+		selector, _, _ := strings.Cut(ref, "@")
+		if strings.LastIndex(selector, ":") > strings.LastIndex(selector, "/") {
+			images[selector] = ref
+		}
+
+		return ref, nil
+	}
+
+	digest := images[ref]
+	if digest == "" {
+		digest = previous[ref]
+	}
+
+	if !strings.HasPrefix(digest, ref+"@") || !isPinnedImage(digest) {
+		crane := exec.CommandContext(ctx, "crane")
+		crane.Args = append(crane.Args, "digest", "--", ref)
+		output, err := command(crane, nil)
+		if err != nil {
+			return "", fmt.Errorf("%w for %s", errImageDigest, ref)
+		}
+
+		digest = ref + "@" + strings.TrimSpace(string(output))
+		if !isPinnedImage(digest) {
+			return "", fmt.Errorf("%w for %s", errImageDigest, ref)
+		}
+	}
+
+	images[ref] = digest
+
+	return digest, nil
 }

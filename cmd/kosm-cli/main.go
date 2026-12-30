@@ -24,7 +24,8 @@ const (
 	rollbackCommand       = "rollback"
 	openCommand           = "open"
 	statusCommand         = "status"
-	usage                 = "usage: kosm <login|validate|build|render|diff|deploy|status|logs|dash|open|rollback|destroy>"
+	usage                 = "usage: kosm <login|validate|build|render|update|inspect|resources|diff|" +
+		"deploy|status|logs|dash|open|rollback|destroy>"
 )
 
 var (

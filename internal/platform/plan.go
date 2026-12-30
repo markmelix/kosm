@@ -26,6 +26,7 @@ const (
 	checkMode      applyMode = "check"
 	adoptMode      applyMode = "adopt"
 	checkAdoptMode applyMode = "check-adoption"
+	deploymentKind           = "Deployment"
 	secretKind               = "Secret"
 )
 
@@ -296,7 +297,7 @@ func reviewProjection(object planObject) map[string]any {
 		return map[string]any{"selector": spec["selector"], "ports": spec["ports"]}
 	case "PersistentVolumeClaim":
 		return claimProjection(spec)
-	case "StatefulSet", "Deployment":
+	case "StatefulSet", deploymentKind:
 		claims := make(map[string]any)
 		for _, item := range array(spec["volumeClaimTemplates"]) {
 			claim := mapping(item)

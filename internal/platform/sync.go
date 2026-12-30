@@ -286,8 +286,13 @@ func renderStack(
 			return nil, fmt.Errorf("render module %s: %w", module.Name, err)
 		}
 
+		instance := module.Instance
+		if instance == "" {
+			instance = module.Name
+		}
+
 		manifests = append(manifests, manifest{
-			name:           module.Name,
+			name:           instance,
 			namespace:      module.Namespace,
 			data:           data,
 			waitForArgoAPI: module.Name == argoCD,

@@ -72,7 +72,7 @@ func decodeArgoSetting(
 ) (bool, error) {
 	fields := map[string]any{
 		hostKey:           &settings.Host,
-		"ingress":         &settings.Ingress,
+		ingressKey:        &settings.Ingress,
 		"node":            &settings.Placement.Node,
 		"preferred_nodes": &settings.Placement.PreferredNodes,
 		"chart_version":   &settings.ChartVersion,

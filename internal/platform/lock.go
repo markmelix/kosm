@@ -29,11 +29,12 @@ var (
 )
 
 type CompileOptions struct {
-	Namespace   string
-	ImagePrefix string
-	RuntimePath string
-	Check       bool
-	Refresh     bool
+	Namespace        string
+	ImagePrefix      string
+	RuntimePath      string
+	Check            bool
+	RefreshComponent string
+	Refresh          bool
 }
 
 type lockedPlan struct {
@@ -64,6 +65,7 @@ type secretReference struct {
 }
 
 type lockedObject struct {
+	Component      string     `json:"component"`
 	Identity       string     `json:"identity"`
 	Namespace      string     `json:"namespace,omitempty"`
 	WaitForArgoAPI bool       `json:"waitForArgoApi,omitempty"`
@@ -71,6 +73,13 @@ type lockedObject struct {
 }
 
 func Compile(ctx context.Context, root, filename string, options CompileOptions) error {
+	if options.RuntimePath == "" {
+		previous, err := readLock(filename)
+		if err == nil {
+			options.RuntimePath = previous.RuntimePath
+		}
+	}
+
 	var config settings
 	config.namespace = options.Namespace
 	config.imagePrefix = options.ImagePrefix
@@ -81,7 +90,7 @@ func Compile(ctx context.Context, root, filename string, options CompileOptions)
 		return err
 	}
 
-	err = resolveSources(ctx, &declaration, filename, options.Refresh)
+	err = resolveSources(ctx, &declaration, filename, options)
 	if err != nil {
 		return err
 	}
@@ -96,7 +105,7 @@ func Compile(ctx context.Context, root, filename string, options CompileOptions)
 		return err
 	}
 
-	err = lockImages(ctx, &plan, filename, options.Refresh)
+	err = lockImages(ctx, &plan, filename, options)
 	if err != nil {
 		return err
 	}
@@ -209,6 +218,7 @@ func (plan *lockedPlan) addObject(entry manifest, object planObject, seen map[st
 	}
 
 	plan.Objects = append(plan.Objects, lockedObject{
+		Component: entry.name,
 		Identity:  identity,
 		Namespace: namespace,
 		WaitForArgoAPI: entry.waitForArgoAPI && object[kindKey] == "CustomResourceDefinition" &&
