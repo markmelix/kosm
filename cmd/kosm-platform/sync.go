@@ -43,6 +43,7 @@ type settings struct {
 	imagePrefix      string
 	runtimePath      string
 	expectedRevision string
+	adoptionPlan     string
 }
 
 type manifest struct {
@@ -52,7 +53,7 @@ type manifest struct {
 	waitForArgoAPI bool
 }
 
-func syncStack(ctx context.Context, config settings, dryRun bool) error {
+func syncStack(ctx context.Context, config settings, mode applyMode) error {
 	err := config.validateSource()
 	if err != nil {
 		return err
@@ -77,16 +78,13 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 		return err
 	}
 
-	err = adoptArgoClientID(ctx, &stack)
+	return reconcileStack(ctx, config, stack, dir, revision, mode)
+}
+
+func reconcileStack(ctx context.Context, config settings, stack stack, dir, revision string, mode applyMode) error {
+	err := adoptArgoClientID(ctx, &stack)
 	if err != nil {
 		return err
-	}
-
-	if !dryRun {
-		err = prepareAuthentik(ctx, stack)
-		if err != nil {
-			return err
-		}
 	}
 
 	manifests, err := renderStack(ctx, config, stack, dir)
@@ -94,12 +92,24 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 		return err
 	}
 
-	err = applyStack(ctx, manifests, dryRun)
+	err = verifyAdoptionPlan(config, manifests, mode)
 	if err != nil {
 		return err
 	}
 
-	if dryRun {
+	if !mode.dryRun() {
+		err = prepareAuthentik(ctx, stack)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = applyStack(ctx, manifests, mode)
+	if err != nil {
+		return err
+	}
+
+	if mode.dryRun() {
 		log.Printf("Server dry run passed for stack at %s", revision)
 
 		return nil
@@ -111,6 +121,25 @@ func syncStack(ctx context.Context, config settings, dryRun bool) error {
 	}
 
 	log.Printf("Applied stack at %s", revision)
+
+	return nil
+}
+
+func verifyAdoptionPlan(config settings, manifests []manifest, mode applyMode) error {
+	if !mode.force() {
+		return nil
+	}
+
+	fingerprint, err := adoptionFingerprint(manifests)
+	if err != nil {
+		return err
+	}
+
+	if mode == adoptMode && (config.expectedRevision == "" || fingerprint != config.adoptionPlan) {
+		return errAdoptionPlan
+	}
+
+	log.Printf("Adoption plan SHA256 %s", fingerprint)
 
 	return nil
 }
@@ -367,35 +396,45 @@ func appendServices(
 	return manifests, nil
 }
 
-func applyStack(ctx context.Context, manifests []manifest, dryRun bool) error {
+func applyStack(ctx context.Context, manifests []manifest, mode applyMode) error {
 	for _, manifest := range manifests {
 		apply := exec.CommandContext(ctx, "kubectl")
 		apply.Args = append(
 			apply.Args,
 			"apply",
 			"--server-side",
-			"--force-conflicts",
 			"--field-manager="+fieldManager,
 			"-f",
 			"-",
 		)
 
-		if dryRun {
-			apply.Args = append(apply.Args, "--dry-run=server")
+		if mode.force() {
+			apply.Args = append(apply.Args, "--force-conflicts")
+		}
+
+		if mode.dryRun() {
+			apply.Args = append(apply.Args, "--dry-run=server", "-o", "json")
 		}
 
 		if manifest.namespace != "" {
 			apply.Args = append(apply.Args, "--namespace="+manifest.namespace)
 		}
 
-		output, err := command(apply, manifest.data)
+		output, err := applyCommand(apply, manifest.data)
 		if err != nil {
 			return fmt.Errorf("apply %s: %w", manifest.name, err)
 		}
 
-		log.Print(strings.TrimSpace(string(output)))
+		if mode.dryRun() {
+			err = reviewManifest(ctx, manifest, output)
+			if err != nil {
+				return err
+			}
+		} else {
+			log.Print(strings.TrimSpace(string(output)))
+		}
 
-		if manifest.waitForArgoAPI && !dryRun {
+		if manifest.waitForArgoAPI && !mode.dryRun() {
 			err = waitForArgoAPI(ctx)
 			if err != nil {
 				return err

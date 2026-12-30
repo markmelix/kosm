@@ -10,6 +10,8 @@ import (
 )
 
 type argoSettings struct {
+	ChartVersion    string                  `toml:"chart_version"`
+	ChartSHA256     string                  `toml:"chart_sha256"`
 	Host            string                  `toml:"host"`
 	IngressClass    string                  `toml:"ingress_class"`
 	TLSIssuer       string                  `toml:"tls_issuer"`
@@ -67,6 +69,8 @@ func decodeArgoSetting(
 ) (bool, error) {
 	fields := map[string]any{
 		hostKey:                 &settings.Host,
+		"chart_version":         &settings.ChartVersion,
+		"chart_sha256":          &settings.ChartSHA256,
 		"ingress_class":         &settings.IngressClass,
 		"tls_issuer":            &settings.TLSIssuer,
 		"ingress_labels":        &settings.IngressLabels,
