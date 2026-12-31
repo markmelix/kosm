@@ -310,3 +310,9 @@ func initializeImageFixture(t *testing.T, root string) {
 		t.Fatalf("initialize fixture: %v: %s", err, output)
 	}
 }
+
+func TestExternalOIDCClient(t *testing.T) {
+	t.Parallel()
+
+	platform.VerifyExternalOIDCClient(t)
+}

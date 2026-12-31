@@ -256,7 +256,10 @@ func (a *argoOIDC) defaultAuthentik() {
 
 func (a *argoOIDC) config(authentikURL string) (string, error) {
 	if a.ExternalClient && a.AutoClientID {
-		return "", fmt.Errorf("%w: external OIDC client requires an explicit client_id", errInvalidModule)
+		return "", fmt.Errorf(
+			"%w: external OIDC client requires an explicit client_id",
+			errInvalidModule,
+		)
 	}
 
 	if a.Provider != authentikComponent || authentikURL == "" || a.ClientID == "" ||
