@@ -158,6 +158,13 @@ func compilePlan(
 	plan.Integrations = compileIntegrations(config)
 
 	for _, module := range config.Modules {
+		if module.Argo != nil && module.Argo.OIDC.ExternalClient {
+			plan.Secrets = append(
+				plan.Secrets,
+				secretReference{Namespace: argoNamespace, Name: "argocd-secret"},
+			)
+		}
+
 		if module.Source.Repository != "" {
 			plan.Sources[module.Name] = module.Source
 		}

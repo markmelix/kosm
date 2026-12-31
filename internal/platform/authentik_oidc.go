@@ -44,7 +44,8 @@ func reconcileAuthentikLink(ctx context.Context, stack stack) error {
 		}
 	}
 
-	if argo.Argo == nil || argo.Argo.OIDC.Provider != authentikComponent {
+	if argo.Argo == nil || argo.Argo.OIDC.ExternalClient ||
+		argo.Argo.OIDC.Provider != authentikComponent {
 		return nil
 	}
 
