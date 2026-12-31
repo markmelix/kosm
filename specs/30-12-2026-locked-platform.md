@@ -121,7 +121,14 @@ refreshes all mutable image tags. CI and build sources require explicit
 results when first configured or explicitly refreshed.
 
 ```json
-{"backend":{"repository":"ghcr.io/example/backend","tag":"ci-123","digest":"sha256:<64 hex digits>","revision":"<full commit SHA>"}}
+{
+  "backend": {
+    "repository": "ghcr.io/example/backend",
+    "tag": "ci-123",
+    "digest": "sha256:<64 hex digits>",
+    "revision": "<full commit SHA>"
+  }
+}
 ```
 
 `kosm render --results images.json` verifies results against Git HEAD by
