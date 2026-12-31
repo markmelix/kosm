@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	diffCommand         = "diff"
 	inspectCommand      = "inspect"
 	updateCommand       = "update"
 	releaseImageCommand = "release-image"
@@ -21,6 +22,7 @@ const (
 
 type lockOptions struct {
 	output        string
+	previousLock  string
 	all           bool
 	compile       platform.CompileOptions
 	platformScope bool
@@ -34,7 +36,7 @@ func lockedCommand(command string, args []string) bool {
 		updateCommand,
 		inspectCommand,
 		"resources",
-		"diff",
+		diffCommand,
 		releaseImageCommand,
 		buildImageCommand:
 		return true
@@ -103,6 +105,12 @@ func parseLockOptions(command string, args []string) (lockOptions, []string, err
 		"Expected source revision in build results",
 	)
 	flags.StringVar(&options.output, "output", "", "Destination for the build result JSON")
+	flags.StringVar(
+		&options.previousLock,
+		"from-lock",
+		"",
+		"Compare dependency resolutions against this lock",
+	)
 	flags.BoolVar(&options.all, "all", false, "Update all mutable dependency selectors")
 	args = moveLockArgument(command, args)
 
@@ -199,6 +207,15 @@ func inspectOrUpdate(
 }
 
 func useLock(ctx context.Context, command string, options lockOptions, positional []string) error {
+	if command == diffCommand && options.previousLock != "" && len(positional) == 0 {
+		err := platform.DiffResolutions(options.previousLock, platform.LockName, os.Stdout)
+		if err != nil {
+			return fmt.Errorf("compare lock resolutions: %w", err)
+		}
+
+		return nil
+	}
+
 	if !options.locked || len(positional) != 0 {
 		return errUsage
 	}
@@ -212,7 +229,7 @@ func useLock(ctx context.Context, command string, options lockOptions, positiona
 	switch command {
 	case deployCommand:
 		err = platform.DeployLock(ctx, platform.LockName, scope)
-	case "diff":
+	case diffCommand:
 		err = platform.DiffLock(ctx, platform.LockName, scope)
 	case statusCommand:
 		err = platform.StatusLock(ctx, platform.LockName, scope)

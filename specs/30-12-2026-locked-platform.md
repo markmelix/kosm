@@ -128,7 +128,8 @@ results when first configured or explicitly refreshed.
 default. `kosm release-image backend --results images.json --revision "$REVISION"`
 starts from the approved lock, replaces the recorded container slots, and
 lists affected workloads. Review and commit the resulting lock before
-deploying it. Version ranges and release channels are outside this contract.
+deploying it. Use `kosm diff --from-lock previous.lock` to compare chart
+versions and image digests offline. Version ranges and release channels are outside this contract.
 
 ### Chart archives
 

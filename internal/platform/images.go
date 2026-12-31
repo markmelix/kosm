@@ -211,7 +211,6 @@ func resolveArtifact(
 
 	if incoming == (imageResult{}) && prior.Source == kind &&
 		prior.Result.Repository == repository &&
-		!options.Refresh &&
 		options.RefreshComponent != name {
 		incoming = prior.Result
 		revision = incoming.Revision
