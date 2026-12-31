@@ -2,12 +2,9 @@ package platform
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"maps"
 	"os"
@@ -28,7 +25,7 @@ const (
 
 var (
 	errArgoPin = errors.New(
-		"argo CD requires both a chart version and a lowercase SHA-256 archive digest",
+		"chart requires an exact version and an optional lowercase SHA-256 archive digest",
 	)
 	errChartArchiveDigest = errors.New("chart archive SHA-256 differs from the declared pin")
 	argoChartVersion      = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -162,12 +159,8 @@ func appendArgoApplication(
 }
 
 func (a argoSettings) validateChartPin() error {
-	if a.ChartVersion == "" && a.ChartSHA256 == "" {
-		return nil
-	}
-
-	if !argoChartVersion.MatchString(a.ChartVersion) ||
-		!argoChartDigest.MatchString(a.ChartSHA256) {
+	if (a.ChartVersion != "" && !argoChartVersion.MatchString(a.ChartVersion)) ||
+		(a.ChartSHA256 != "" && (a.ChartVersion == "" || !argoChartDigest.MatchString(a.ChartSHA256))) {
 		return errArgoPin
 	}
 
@@ -178,40 +171,11 @@ func pullPinnedChart(
 	ctx context.Context,
 	dir, name, repository, version, digest string,
 ) (string, error) {
-	pull := exec.CommandContext(ctx, "helm")
-	pull.Args = append(pull.Args, "pull", name, "--repo="+repository,
-		"--version="+version, "--destination="+dir)
-	_, err := command(pull, nil)
-	if err != nil {
-		return "", err
-	}
+	archive, _, err := pullChart(ctx, dir, chartResolution{
+		Repository: repository, Name: name, Version: version, SHA256: digest,
+	})
 
-	filename := name + "-" + version + ".tgz"
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return "", fmt.Errorf("open chart directory: %w", err)
-	}
-
-	defer func() { _ = root.Close() }()
-
-	file, err := root.Open(filename)
-	if err != nil {
-		return "", fmt.Errorf("open chart archive: %w", err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	hash := sha256.New()
-	_, err = io.Copy(hash, file)
-	if err != nil {
-		return "", fmt.Errorf("hash chart archive: %w", err)
-	}
-
-	if hex.EncodeToString(hash.Sum(nil)) != digest {
-		return "", errChartArchiveDigest
-	}
-
-	return filepath.Join(dir, filename), nil
+	return archive, err
 }
 
 func renderArgo(ctx context.Context, module module, offline bool) ([]byte, error) {
@@ -219,34 +183,11 @@ func renderArgo(ctx context.Context, module module, offline bool) ([]byte, error
 
 	render := exec.CommandContext(ctx, "helm", "template", argoCD, argoCD,
 		"--namespace="+argoNamespace, "--include-crds")
-	if module.Argo.ChartVersion == "" {
-		if offline {
-			return nil, errArgoPin
-		}
-
-		render.Args = append(render.Args, "--repo="+argoRepo)
-	} else {
-		dir, err := os.MkdirTemp("", "kosm-argo-chart-")
-		if err != nil {
-			return nil, fmt.Errorf("create Argo chart directory: %w", err)
-		}
-
-		defer func() { _ = os.RemoveAll(dir) }()
-
-		archive, err := pullPinnedChart(
-			ctx,
-			dir,
-			argoCD,
-			argoRepo,
-			module.Argo.ChartVersion,
-			module.Argo.ChartSHA256,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		render.Args[3] = archive
+	cleanup, err := configureArgoChart(ctx, module, offline, render)
+	if err != nil {
+		return nil, err
 	}
+	defer cleanup()
 
 	var input []byte
 	if module.ArgoValues != nil {
@@ -330,4 +271,48 @@ func (s *stack) linkArgo() error {
 	}
 
 	return nil
+}
+
+func configureArgoChart(
+	ctx context.Context,
+	module module,
+	offline bool,
+	render *exec.Cmd,
+) (func(), error) {
+	cleanup := func() {}
+	switch {
+	case module.ChartArchive != "":
+		render.Args[3] = module.ChartArchive
+	case module.Argo.ChartVersion == "":
+		if offline {
+			return nil, errArgoPin
+		}
+
+		render.Args = append(render.Args, "--repo="+argoRepo)
+	default:
+		dir, err := os.MkdirTemp("", "kosm-argo-chart-")
+		if err != nil {
+			return nil, fmt.Errorf("create Argo chart directory: %w", err)
+		}
+
+		cleanup = func() { _ = os.RemoveAll(dir) }
+
+		archive, err := pullPinnedChart(
+			ctx,
+			dir,
+			argoCD,
+			argoRepo,
+			module.Argo.ChartVersion,
+			module.Argo.ChartSHA256,
+		)
+		if err != nil {
+			cleanup()
+
+			return nil, err
+		}
+
+		render.Args[3] = archive
+	}
+
+	return cleanup, nil
 }

@@ -166,7 +166,10 @@ func renderAuthentik(
 		"--namespace="+component.Namespace, "--values=-")
 
 	chart := component.Identity
-	if chart.ChartSHA256 != "" || offline {
+	switch {
+	case component.ChartArchive != "":
+		render.Args[3] = component.ChartArchive
+	case chart.ChartSHA256 != "" || offline:
 		dir, err := os.MkdirTemp("", "kosm-authentik-chart-")
 		if err != nil {
 			return nil, fmt.Errorf("create authentik chart directory: %w", err)
@@ -180,7 +183,7 @@ func renderAuthentik(
 		}
 
 		render.Args[3] = archive
-	} else {
+	default:
 		render.Args = append(render.Args, "--repo="+authentikRepo)
 		if chart.Version != "" {
 			render.Args = append(render.Args, "--version="+chart.Version)
@@ -208,9 +211,9 @@ func authentikValues(dir string, component module) (map[string]any, error) {
 		authentikComponent: map[string]any{
 			existingSecretKey: map[string]string{secretNameKey: authentikRuntime},
 			postgresqlKey: map[string]string{
-				hostKey: "authentik-postgresql",
-				"user":  authentikComponent,
-				"name":  authentikComponent,
+				hostKey:     "authentik-postgresql",
+				"user":      authentikComponent,
+				argoNameKey: authentikComponent,
 			},
 		},
 		postgresqlKey: map[string]any{

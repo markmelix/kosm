@@ -26,6 +26,8 @@ var (
 )
 
 type stack struct {
+	Images      map[string]imageDefinition
+	Workloads   map[string]namedWorkload
 	Defaults    stackDefaults
 	Connections map[string]databaseConnection
 	Services    map[string]service
@@ -33,24 +35,26 @@ type stack struct {
 }
 
 type module struct {
-	Instance       string             `toml:"-"`
-	Name           string             `toml:"-"`
-	Enabled        *bool              `toml:"enabled"`
-	Path           string             `toml:"path"`
-	Manifest       string             `toml:"manifest"`
-	Chart          string             `toml:"chart"`
-	Namespace      string             `toml:"namespace"`
-	Values         string             `toml:"values"`
-	ArgoValues     map[string]any     `toml:"-"`
-	Argo           *argoSettings      `toml:"-"`
-	URL            string             `toml:"url"`
-	ValuesFiles    []string           `toml:"values_files"`
-	SkipHooks      bool               `toml:"skip_hooks"`
-	Identity       *authentikSettings `toml:"-"`
-	Glob           bool               `toml:"-"`
-	Source         chartSource        `toml:"source"`
-	InlineSettings bool               `toml:"-"`
-	ChartSettings  map[string]any     `toml:"settings"`
+	ArtifactBindings map[string]string  `toml:"artifact_bindings"`
+	ChartArchive     string             `toml:"-"`
+	Instance         string             `toml:"-"`
+	Name             string             `toml:"-"`
+	Enabled          *bool              `toml:"enabled"`
+	Path             string             `toml:"path"`
+	Manifest         string             `toml:"manifest"`
+	Chart            string             `toml:"chart"`
+	Namespace        string             `toml:"namespace"`
+	Values           string             `toml:"values"`
+	ArgoValues       map[string]any     `toml:"-"`
+	Argo             *argoSettings      `toml:"-"`
+	URL              string             `toml:"url"`
+	ValuesFiles      []string           `toml:"values_files"`
+	SkipHooks        bool               `toml:"skip_hooks"`
+	Identity         *authentikSettings `toml:"-"`
+	Glob             bool               `toml:"-"`
+	Source           chartSource        `toml:"source"`
+	InlineSettings   bool               `toml:"-"`
+	ChartSettings    map[string]any     `toml:"settings"`
 }
 
 type service struct {
@@ -87,6 +91,9 @@ func readStack(file, imagePrefix string) (stack, error) {
 
 func validateStackFields(metadata toml.MetaData, modules []module) error {
 	for _, key := range metadata.Undecoded() {
+		if len(key) == 4 && key[0] == workloadsKey && key[2] == "image" && key[3] == "from" {
+			continue
+		}
 		if len(key) == 1 && key[0] == "version" {
 			continue
 		}
@@ -134,7 +141,9 @@ func (s *stack) decodeSharedSettings(
 	metadata *toml.MetaData,
 	tables map[string]toml.Primitive,
 ) error {
-	for name, target := range map[string]any{"defaults": &s.Defaults, "connections": &s.Connections} {
+	for name, target := range map[string]any{
+		"defaults": &s.Defaults, "connections": &s.Connections, "images": &s.Images, workloadsKey: &s.Workloads,
+	} {
 		table, exists := tables[name]
 		if !exists {
 			continue

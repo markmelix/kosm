@@ -336,13 +336,13 @@ func (r rancherSettings) helmValues() map[string]any {
 	hooks := map[string]any{imageKey: map[string]string{tagKey: r.HelperImage}}
 
 	values := map[string]any{
-		"features":     "continuous-delivery=false",
-		"antiAffinity": "preferred",
-		"hostname":     r.Host,
-		"replicas":     1,
-		imageKey:       map[string]string{tagKey: imageVersion("v"+r.Version, r.ImageDigest)},
-		"preUpgrade":   hooks,
-		"postDelete":   hooks,
+		"features":          "continuous-delivery=false",
+		"antiAffinity":      "preferred",
+		"hostname":          r.Host,
+		workloadReplicasKey: 1,
+		imageKey:            map[string]string{tagKey: imageVersion("v"+r.Version, r.ImageDigest)},
+		"preUpgrade":        hooks,
+		"postDelete":        hooks,
 		"extraNodeSelectorTerms": []map[string]any{{
 			keyKey: hostnameLabel, operatorKey: "In", valuesKey: []string{r.Node},
 		}},

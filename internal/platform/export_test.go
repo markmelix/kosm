@@ -104,3 +104,78 @@ func LockedRedisPreflightForTest(ctx context.Context, adopt bool) error {
 
 	return preflightLockedRedis(ctx, syncMode)
 }
+
+func VerifyLockedChartsForTest(t *testing.T, root string) {
+	t.Helper()
+
+	filename := filepath.Join(root, LockName)
+	var config stack
+	var argo, identity, harbor module
+	argo.Name = argoCD
+	argo.Argo = &argoSettings{}
+	argo.Argo.ChartVersion = "10.20.14"
+	identity.Name = authentikComponent
+	identity.Identity = &authentikSettings{}
+	identity.Identity.Version = "2026.8.6"
+	harbor.Name = "harbor"
+	config.Modules = []module{argo, identity, harbor}
+
+	initial := fixtureChartResolutions(t, &config, filename)
+	var plan lockedPlan
+	plan.SchemaVersion = lockSchema
+	plan.Charts = initial
+	plan.Objects = []lockedObject{
+		{
+			Identity:       "core/ConfigMap/argocd/fixture",
+			Component:      argoCD,
+			Namespace:      argoNamespace,
+			WaitForArgoAPI: false,
+			Object:         planObject{},
+		},
+	}
+	err := saveLock(filename, plan, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeChartFixture(t, root, "index", "99.0.0")
+	config.Modules[2].ChartSettings = map[string]any{"memory": "8Gi"}
+	after := fixtureChartResolutions(t, &config, filename)
+	if len(after) != 2 || after[argoCD] != initial[argoCD] ||
+		after[authentikComponent] != initial[authentikComponent] {
+		t.Fatalf("expected unchanged Argo CD and Authentik resolutions: %v", after)
+	}
+
+	writeChartFixture(t, root, "authentik-2026.8.6.tgz", "replacement archive bytes")
+	_, _, err = resolveCharts(t.Context(), &config, filename)
+	if !errors.Is(err, errChartArchiveDigest) ||
+		!strings.Contains(err.Error(), initial[authentikComponent].SHA256) {
+		t.Fatalf("expected locked digest rejection, got %v", err)
+	}
+}
+
+func fixtureChartResolutions(
+	t *testing.T,
+	config *stack,
+	filename string,
+) map[string]chartResolution {
+	t.Helper()
+
+	resolutions, cleanup, err := resolveCharts(t.Context(), config, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(cleanup)
+
+	return resolutions
+}
+
+func writeChartFixture(t *testing.T, root, filename, content string) {
+	t.Helper()
+
+	err := os.WriteFile(filepath.Join(root, filename), []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

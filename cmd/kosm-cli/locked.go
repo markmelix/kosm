@@ -13,11 +13,15 @@ import (
 )
 
 const (
-	inspectCommand = "inspect"
-	updateCommand  = "update"
+	inspectCommand      = "inspect"
+	updateCommand       = "update"
+	releaseImageCommand = "release-image"
+	buildImageCommand   = "build-image"
 )
 
 type lockOptions struct {
+	output        string
+	all           bool
 	compile       platform.CompileOptions
 	platformScope bool
 	locked        bool
@@ -26,7 +30,13 @@ type lockOptions struct {
 
 func lockedCommand(command string, args []string) bool {
 	switch command {
-	case "render", updateCommand, inspectCommand, "resources", "diff":
+	case "render",
+		updateCommand,
+		inspectCommand,
+		"resources",
+		"diff",
+		releaseImageCommand,
+		buildImageCommand:
 		return true
 	case deployCommand, statusCommand:
 		return slices.Contains(args, "--locked")
@@ -85,11 +95,16 @@ func parseLockOptions(command string, args []string) (lockOptions, []string, err
 		"Resolve all mutable image tags again",
 	)
 	flags.BoolVar(&options.explain, "explain", false, "Display the source of the effective value")
-	if len(args) > 0 && (command == inspectCommand || command == updateCommand) &&
-		!strings.HasPrefix(args[0], "-") {
-		value := args[0]
-		args = append(append([]string{}, args[1:]...), value)
-	}
+	flags.StringVar(&options.compile.ResultsFile, "results", "", "Path to named CI image results")
+	flags.StringVar(
+		&options.compile.SourceRevision,
+		"revision",
+		"",
+		"Expected source revision in build results",
+	)
+	flags.StringVar(&options.output, "output", "", "Destination for the build result JSON")
+	flags.BoolVar(&options.all, "all", false, "Update all mutable dependency selectors")
+	args = moveLockArgument(command, args)
 
 	err := flags.Parse(args)
 	if err != nil {
@@ -99,6 +114,19 @@ func parseLockOptions(command string, args []string) (lockOptions, []string, err
 	return options, flags.Args(), nil
 }
 
+func moveLockArgument(command string, args []string) []string {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return args
+	}
+
+	switch command {
+	case updateCommand, inspectCommand, releaseImageCommand, buildImageCommand:
+		return append(append([]string{}, args[1:]...), args[0])
+	default:
+		return args
+	}
+}
+
 func executeLockCommand(
 	ctx context.Context,
 	command string,
@@ -106,6 +134,8 @@ func executeLockCommand(
 	positional []string,
 ) error {
 	switch command {
+	case buildImageCommand, releaseImageCommand:
+		return runImageCommand(ctx, command, options, positional)
 	case updateCommand, inspectCommand:
 		return inspectOrUpdate(ctx, command, options, positional)
 	case "render":
@@ -137,7 +167,8 @@ func inspectOrUpdate(
 	options lockOptions,
 	positional []string,
 ) error {
-	if len(positional) != 1 {
+	if (options.all && (command != updateCommand || len(positional) != 0)) ||
+		(!options.all && len(positional) != 1) {
 		return errUsage
 	}
 
@@ -154,7 +185,11 @@ func inspectOrUpdate(
 		return errUsage
 	}
 
-	options.compile.RefreshComponent = positional[0]
+	if options.all {
+		options.compile.Refresh = true
+	} else {
+		options.compile.RefreshComponent = positional[0]
+	}
 	err := platform.Compile(ctx, ".", platform.LockName, options.compile)
 	if err != nil {
 		return fmt.Errorf("update lock: %w", err)
@@ -187,6 +222,59 @@ func useLock(ctx context.Context, command string, options lockOptions, positiona
 
 	if err != nil {
 		return fmt.Errorf("use locked state: %w", err)
+	}
+
+	return nil
+}
+
+func runImageCommand(
+	ctx context.Context,
+	command string,
+	options lockOptions,
+	positional []string,
+) error {
+	if len(positional) != 1 {
+		return errUsage
+	}
+
+	if command == buildImageCommand {
+		if options.output == "" {
+			return errUsage
+		}
+
+		err := platform.BuildImage(
+			ctx,
+			".",
+			positional[0],
+			options.compile.ImagePrefix,
+			options.output,
+		)
+		if err != nil {
+			return fmt.Errorf("build image: %w", err)
+		}
+
+		return nil
+	}
+
+	if options.compile.ResultsFile == "" || options.compile.SourceRevision == "" {
+		return errUsage
+	}
+
+	affected, err := platform.ReleaseImage(
+		platform.LockName,
+		positional[0],
+		options.compile.ResultsFile,
+		options.compile.SourceRevision,
+	)
+	if err != nil {
+		return fmt.Errorf("release image: %w", err)
+	}
+
+	for _, workload := range affected {
+		_, err = fmt.Fprintln(os.Stdout, workload)
+		if err != nil {
+			return fmt.Errorf("write affected workload: %w", err)
+		}
 	}
 
 	return nil

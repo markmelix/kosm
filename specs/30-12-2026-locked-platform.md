@@ -84,3 +84,57 @@ initializes the Redis Secret when absent, and other Secret references
 require the corresponding bootstrap integration or an operator-restored
 Secret. The pilot runbook provides the recovery
 render and rollback procedure for the existing cluster.
+
+### Named images
+
+```toml
+[images.backend]
+ci = { repository = "ghcr.io/example/backend" }
+
+[workloads.api]
+image = { from = "backend" }
+replicas = 3
+
+[workloads.worker]
+image = { from = "backend" }
+replicas = 2
+```
+
+A workload can also use a literal image reference. A Helm component can
+bind a named image with `artifact_bindings = { image = "backend" }` if
+its image values accept repository, tag and digest. The compiler records
+the actual rendered container slots that consume the image.
+
+For an image built by Kosm, use
+`build = { context = "backend", dockerfile = "backend/Dockerfile" }`.
+Choose a full `repository`, or set `registry` with a repository path
+relative to that registry. With neither, pass the platform repository
+prefix using `--image-prefix`. `kosm build-image backend --output images.json`
+builds the committed Git revision and records the digest from the push.
+Docker uses its configured registry credentials. Runtime pull credentials
+are supplied to Kubernetes separately.
+
+For external images, use an `oci` source with a repository and an explicit
+tag, digest, or both. Render reuses compatible locked resolutions.
+`kosm update backend` refreshes a named image tag and `kosm update --all`
+refreshes all mutable image tags. CI and build sources require explicit
+results when first configured or explicitly refreshed.
+
+```json
+{"backend":{"repository":"ghcr.io/example/backend","tag":"ci-123","digest":"sha256:<64 hex digits>","revision":"<full commit SHA>"}}
+```
+
+`kosm render --results images.json` verifies results against Git HEAD by
+default. `kosm release-image backend --results images.json --revision "$REVISION"`
+starts from the approved lock, replaces the recorded container slots, and
+lists affected workloads. Review and commit the resulting lock before
+deploying it. Version ranges and release channels are outside this contract.
+
+### Chart archives
+
+Argo CD's `chart_version` and Authentik's `version` select Helm chart
+versions. The compiler stores the chart repository, name, selected version
+and archive SHA-256 in `kosm.lock`. Downloads for an existing resolution
+are verified against that digest before Helm renders them. A changed
+archive under the same version requires an explicit reviewed
+`chart_sha256` constraint to authorize its bytes.

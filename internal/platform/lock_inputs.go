@@ -115,6 +115,8 @@ func resolveSources(
 
 	if options.RefreshComponent != "" &&
 		declaration.Services[options.RefreshComponent].Image == "" &&
+		declaration.Images[options.RefreshComponent] == (imageDefinition{}) &&
+		declaration.Workloads[options.RefreshComponent].Image == (imageSelection{}) &&
 		!slices.ContainsFunc(declaration.Modules, func(module module) bool {
 			return module.Instance == options.RefreshComponent
 		}) {
@@ -191,6 +193,12 @@ func isPinnedImage(ref string) bool {
 }
 
 func rewriteImages(object planObject, resolve func(string) (string, error)) error {
+	return visitImageSlots(object, func(_ string, container planObject) error {
+		return rewriteImage(container, resolve)
+	})
+}
+
+func visitImageSlots(object planObject, visit func(string, planObject) error) error {
 	spec := mapping(object["spec"])
 
 	switch object[kindKey] {
@@ -200,14 +208,16 @@ func rewriteImages(object planObject, resolve func(string) (string, error)) erro
 		spec = mapping(mapping(mapping(mapping(spec["jobTemplate"])["spec"])["template"])["spec"])
 	case "Pod":
 	case "KosmService":
-		return rewriteImage(spec, resolve)
+		return visit("service", spec)
 	default:
 		return nil
 	}
 
 	for _, field := range []string{"containers", "initContainers", "ephemeralContainers"} {
 		for _, entry := range array(spec[field]) {
-			err := rewriteImage(mapping(entry), resolve)
+			container := mapping(entry)
+			name, _ := container["name"].(string)
+			err := visit(field+"/"+name, container)
 			if err != nil {
 				return err
 			}

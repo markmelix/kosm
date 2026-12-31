@@ -113,7 +113,11 @@ pull)
     --destination=*) destination=${arg#--destination=} ;;
     esac
   done
-  printf '%s' "$version" >"$destination/argo-cd-$version.tgz"
+  if test -f "$HELM_FIXTURE/$2-$version.tgz"; then
+    cp "$HELM_FIXTURE/$2-$version.tgz" "$destination/$2-$version.tgz"
+  else
+    printf '%s' "$version" >"$destination/$2-$version.tgz"
+  fi
   ;;
 template)
   test "$(cat "$3")" = 10.20.14
@@ -124,6 +128,7 @@ esac
 	platform.MakeExecutableForTest(t, output, "helm")
 
 	platform.VerifyPinnedChartForTest(t.Context(), t, root)
+	platform.VerifyLockedChartsForTest(t, root)
 }
 
 func writeFixture(t *testing.T, root, file, data string) {
@@ -220,5 +225,88 @@ esac
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestNamedImageReleaseUsesApprovedWorkloads(t *testing.T) {
+	t.Parallel()
+
+	const declaration = `
+[images.backend]
+ci = { repository = "ghcr.io/example/backend" }
+
+[workloads.api]
+image = { from = "backend" }
+replicas = 3
+
+[workloads.worker]
+image = { from = "backend" }
+replicas = 2
+`
+
+	root := t.TempDir()
+	writeFixture(t, root, "kosm.toml", declaration)
+	initializeImageFixture(t, root)
+
+	filename := filepath.Join(root, platform.LockName)
+	results := filepath.Join(root, "results.json")
+	first := strings.Repeat("a", 40)
+	next := strings.Repeat("b", 40)
+	writeBuildResult(t, root, first, strings.Repeat("a", 64))
+
+	options := platform.CompileOptions{}
+	options.Namespace = "demo"
+	options.ResultsFile = results
+	options.SourceRevision = first
+	err := platform.Compile(t.Context(), root, filename, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFixture(
+		t,
+		root,
+		"kosm.toml",
+		strings.Replace(declaration, "replicas = 3", "replicas = 9", 1),
+	)
+	writeBuildResult(t, root, next, strings.Repeat("b", 64))
+
+	affected, err := platform.ReleaseImage(filename, "backend", results, first)
+	if err == nil || len(affected) != 0 {
+		t.Fatalf("expected release revision rejection, got %v", err)
+	}
+
+	affected, err = platform.ReleaseImage(filename, "backend", results, next)
+	if err != nil || len(affected) != 2 {
+		t.Fatalf("expected two workload bindings, got %v, %v", affected, err)
+	}
+
+	locked := fixtureContent(t, root, platform.LockName)
+	if strings.Count(locked, "ghcr.io/example/backend@sha256:"+strings.Repeat("b", 64)) != 2 ||
+		!strings.Contains(locked, `"replicas":3`) || strings.Contains(locked, `"replicas":9`) {
+		t.Fatal("release changed the approved configuration or omitted an image binding")
+	}
+}
+
+func writeBuildResult(t *testing.T, root, revision, digest string) {
+	t.Helper()
+
+	writeFixture(
+		t,
+		root,
+		"results.json",
+		`{"backend":{"repository":"ghcr.io/example/backend","digest":"sha256:`+
+			digest+`","revision":"`+revision+`"}}`,
+	)
+}
+
+func initializeImageFixture(t *testing.T, root string) {
+	t.Helper()
+	git := exec.CommandContext(t.Context(), "git", "init", "--quiet")
+	git.Dir = root
+
+	output, err := git.CombinedOutput()
+	if err != nil {
+		t.Fatalf("initialize fixture: %v: %s", err, output)
 	}
 }

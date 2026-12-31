@@ -299,7 +299,16 @@ func renderStack(
 		})
 	}
 
-	return appendServices(manifests, stack.Services, config.namespace)
+	if !config.offline && (len(stack.Images) != 0 || len(stack.Workloads) != 0) {
+		return nil, errStaleLock
+	}
+
+	workloads, err := renderNamedWorkloads(stack.Workloads, config.namespace)
+	if err != nil {
+		return nil, err
+	}
+
+	return appendServices(append(manifests, workloads...), stack.Services, config.namespace)
 }
 
 func renderModule(ctx context.Context, dir string, module module, offline bool) ([]byte, error) {
@@ -369,6 +378,17 @@ func renderChart(ctx context.Context, dir string, module module) ([]byte, error)
 		}
 
 		render.Args = append(render.Args, "--values="+values)
+	}
+
+	if len(module.ArtifactBindings) != 0 {
+		if module.ChartSettings == nil {
+			module.ChartSettings = make(map[string]any)
+		}
+
+		err := bindChartArtifacts(module.ChartSettings, module.ArtifactBindings)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if module.ChartSettings == nil {

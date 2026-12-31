@@ -86,7 +86,7 @@ func decodeArgoSetting(
 		"redis_image":           &settings.RedisImage,
 		"oidc":                  &settings.OIDC,
 		"access":                &settings.Access,
-		"workloads":             &settings.Workloads,
+		workloadsKey:            &settings.Workloads,
 		"grafana_notifications": &settings.Grafana,
 	}
 	field, ok := fields[name]
@@ -194,7 +194,7 @@ func verifiedArgoTransport(host string, extraLabels map[string]string) map[strin
 				"meta.helm.sh/release-namespace": argoNamespace,
 			},
 		},
-		"spec": map[string]any{"serverName": host, "insecureSkipVerify": false},
+		workloadSpecKey: map[string]any{"serverName": host, "insecureSkipVerify": false},
 	}
 }
 

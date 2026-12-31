@@ -265,7 +265,7 @@ func (a *authentikSettings) workloadValues(
 	values := map[string]any{
 		"containerSecurityContext":     map[string]bool{"runAsNonRoot": true},
 		"automountServiceAccountToken": false,
-		"replicas":                     specs.Replicas,
+		workloadReplicasKey:            specs.Replicas,
 		"pdb": map[string]any{
 			argoEnabledKey: specs.MinAvailable > 0,
 			"minAvailable": specs.MinAvailable,

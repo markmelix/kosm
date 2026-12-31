@@ -29,6 +29,8 @@ var (
 )
 
 type CompileOptions struct {
+	ResultsFile      string
+	SourceRevision   string
 	Namespace        string
 	ImagePrefix      string
 	RuntimePath      string
@@ -38,16 +40,19 @@ type CompileOptions struct {
 }
 
 type lockedPlan struct {
-	SchemaVersion int                    `json:"schemaVersion"`
-	Inputs        []string               `json:"inputs"`
-	InputSHA256   string                 `json:"inputSha256"`
-	RuntimePath   string                 `json:"runtimePath,omitempty"`
-	Sources       map[string]chartSource `json:"sources,omitempty"`
-	Catalog       map[string]string      `json:"argoApplications,omitempty"`
-	Objects       []lockedObject         `json:"objects"`
-	Secrets       []secretReference      `json:"secretReferences,omitempty"`
-	Images        map[string]string      `json:"images,omitempty"`
-	Integrations  integrationPlan        `json:"integrations,omitzero"`
+	Artifacts     map[string]artifactResolution `json:"artifacts,omitempty"`
+	Bindings      []lockedBinding               `json:"imageBindings,omitempty"`
+	Charts        map[string]chartResolution    `json:"charts,omitempty"`
+	SchemaVersion int                           `json:"schemaVersion"`
+	Inputs        []string                      `json:"inputs"`
+	InputSHA256   string                        `json:"inputSha256"`
+	RuntimePath   string                        `json:"runtimePath,omitempty"`
+	Sources       map[string]chartSource        `json:"sources,omitempty"`
+	Catalog       map[string]string             `json:"argoApplications,omitempty"`
+	Objects       []lockedObject                `json:"objects"`
+	Secrets       []secretReference             `json:"secretReferences,omitempty"`
+	Images        map[string]string             `json:"images,omitempty"`
+	Integrations  integrationPlan               `json:"integrations,omitzero"`
 }
 
 type integrationPlan struct {
@@ -95,12 +100,25 @@ func Compile(ctx context.Context, root, filename string, options CompileOptions)
 		return err
 	}
 
+	charts, cleanup, err := resolveCharts(ctx, &declaration, filename)
+	if err != nil {
+		return err
+	}
+
+	defer cleanup()
+
 	vars, err := renderStack(ctx, config, declaration, root)
 	if err != nil {
 		return err
 	}
 
 	plan, err := compilePlan(ctx, root, options, declaration, vars)
+	if err != nil {
+		return err
+	}
+
+	plan.Charts = charts
+	err = resolvePlanImages(ctx, root, filename, declaration, &plan, options)
 	if err != nil {
 		return err
 	}
@@ -256,7 +274,7 @@ func (plan *lockedPlan) addCatalogEntry(identity string, object planObject) erro
 }
 
 func saveLock(filename string, plan lockedPlan, check bool) error {
-	data, err := json.MarshalIndent(plan, "", "  ")
+	data, err := json.Marshal(plan)
 	if err != nil {
 		return fmt.Errorf("encode lock: %w", err)
 	}

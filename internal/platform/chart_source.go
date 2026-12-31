@@ -124,6 +124,9 @@ func externalChartModule(dir string, parent module) (module, error) {
 			component.Source.Repository == "" && component.Namespace == parent.Namespace &&
 			(component.InlineSettings || component.ChartSettings == nil) {
 			component.Name = parent.Name
+			if len(parent.ArtifactBindings) > 0 {
+				component.ArtifactBindings = parent.ArtifactBindings
+			}
 
 			return component, nil
 		}
