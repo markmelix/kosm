@@ -29,6 +29,7 @@ type argoSettings struct {
 }
 
 type argoOIDC struct {
+	ExternalClient  bool   `toml:"external_client"`
 	Provider        string `toml:"provider"`
 	AutoClientID    bool   `toml:"-"`
 	ClientID        string `toml:"client_id"`
@@ -254,6 +255,10 @@ func (a *argoOIDC) defaultAuthentik() {
 }
 
 func (a *argoOIDC) config(authentikURL string) (string, error) {
+	if a.ExternalClient && a.AutoClientID {
+		return "", fmt.Errorf("%w: external OIDC client requires an explicit client_id", errInvalidModule)
+	}
+
 	if a.Provider != authentikComponent || authentikURL == "" || a.ClientID == "" ||
 		a.ClientSecretKey == "" {
 		return "", fmt.Errorf(

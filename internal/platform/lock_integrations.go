@@ -33,7 +33,7 @@ func compileIntegrations(config stack) integrationPlan {
 
 		if component.Argo != nil {
 			plan.ArgoRequiresRedis = true
-			if component.Argo.OIDC.Provider == authentikComponent {
+			if component.Argo.OIDC.Provider == authentikComponent && !component.Argo.OIDC.ExternalClient {
 				plan.ArgoHost = component.Argo.Host
 				plan.ArgoOIDCClientID = component.Argo.OIDC.ClientID
 				plan.ArgoOIDCSecretKey = component.Argo.OIDC.ClientSecretKey
@@ -169,6 +169,7 @@ func (plan integrationPlan) reconcile(ctx context.Context) error {
 	argo.Argo = &argoSettings{}
 	argo.Argo.Host = plan.ArgoHost
 	argo.Argo.OIDC = argoOIDC{
+		ExternalClient:  false,
 		Provider:        authentikComponent,
 		ClientID:        plan.ArgoOIDCClientID,
 		ClientSecretKey: plan.ArgoOIDCSecretKey,
