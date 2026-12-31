@@ -23,7 +23,10 @@ const (
 	deployCommand         = "deploy"
 	rollbackCommand       = "rollback"
 	openCommand           = "open"
-	usage                 = "usage: kosm <login|validate|build|deploy|status|logs|dash|open|rollback|destroy>"
+	statusCommand         = "status"
+	usage                 = "usage: kosm <login|validate|build|build-image|release-image|render|update|" +
+		"inspect|resources|diff|" +
+		"deploy|status|logs|dash|open|rollback|destroy>"
 )
 
 var (
@@ -61,6 +64,10 @@ func run(ctx context.Context, args []string) error {
 	}
 
 	command := args[0]
+	if lockedCommand(command, args[1:]) {
+		return runLockedCommand(ctx, command, args[1:])
+	}
+
 	options, err := parseOptions(command, args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
@@ -176,7 +183,7 @@ func (c cli) execute(ctx context.Context, command string, options commandOptions
 		return c.withService(ctx, func(service api.Service) error {
 			return c.rollback(ctx, service, options.commit, options.timeout)
 		})
-	case "status", "logs", openCommand, "destroy":
+	case statusCommand, "logs", openCommand, "destroy":
 		return c.withService(ctx, func(service api.Service) error {
 			return c.serviceCommand(ctx, command, service)
 		})

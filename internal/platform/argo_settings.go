@@ -1,4 +1,4 @@
-package main
+package platform
 
 import (
 	"fmt"
@@ -10,12 +10,14 @@ import (
 )
 
 type argoSettings struct {
-	Host            string                  `toml:"host"`
-	IngressClass    string                  `toml:"ingress_class"`
-	TLSIssuer       string                  `toml:"tls_issuer"`
-	IngressLabels   map[string]string       `toml:"ingress_labels"`
-	TransportLabels map[string]string       `toml:"transport_labels"`
-	DefaultNode     string                  `toml:"default_node"`
+	Placement    podPlacement
+	Ingress      ingressSettings
+	ChartVersion string `toml:"chart_version"`
+	ChartSHA256  string `toml:"chart_sha256"`
+	Host         string `toml:"host"`
+
+	TransportLabels map[string]string `toml:"transport_labels"`
+
 	SessionDuration string                  `toml:"session_duration"`
 	MCP             bool                    `toml:"mcp"`
 	APIAccounts     []string                `toml:"api_accounts"`
@@ -40,12 +42,14 @@ type argoAccess struct {
 }
 
 type argoWorkload struct {
-	Node      string            `toml:"node"`
-	Replicas  int               `toml:"replicas"`
-	CPU       string            `toml:"cpu"`
-	Memory    string            `toml:"memory"`
-	MemoryMax string            `toml:"memory_max"`
-	Env       map[string]string `toml:"env"`
+	workloadResources
+	podPlacement
+
+	Probes workloadProbes `toml:"probes"`
+
+	Replicas int `toml:"replicas"`
+
+	Env map[string]string `toml:"env"`
 }
 
 type argoGrafana struct {
@@ -54,6 +58,7 @@ type argoGrafana struct {
 }
 
 const (
+	createKey         = "create"
 	argoEnabledKey    = "enabled"
 	argoNameKey       = "name"
 	argoControllerKey = "controller"
@@ -66,19 +71,22 @@ func decodeArgoSetting(
 	value toml.Primitive,
 ) (bool, error) {
 	fields := map[string]any{
-		hostKey:                 &settings.Host,
-		"ingress_class":         &settings.IngressClass,
-		"tls_issuer":            &settings.TLSIssuer,
-		"ingress_labels":        &settings.IngressLabels,
-		"transport_labels":      &settings.TransportLabels,
-		"default_node":          &settings.DefaultNode,
+		hostKey:           &settings.Host,
+		ingressKey:        &settings.Ingress,
+		"node":            &settings.Placement.Node,
+		"preferred_nodes": &settings.Placement.PreferredNodes,
+		"chart_version":   &settings.ChartVersion,
+		"chart_sha256":    &settings.ChartSHA256,
+
+		"transport_labels": &settings.TransportLabels,
+
 		"session_duration":      &settings.SessionDuration,
 		"mcp":                   &settings.MCP,
 		"api_accounts":          &settings.APIAccounts,
 		"redis_image":           &settings.RedisImage,
 		"oidc":                  &settings.OIDC,
 		"access":                &settings.Access,
-		"workloads":             &settings.Workloads,
+		workloadsKey:            &settings.Workloads,
 		"grafana_notifications": &settings.Grafana,
 	}
 	field, ok := fields[name]
@@ -110,12 +118,20 @@ func (a argoSettings) helmValues(authentikURL string) (map[string]any, error) {
 			return nil, fmt.Errorf("%w: argo-cd.workloads.%s", errUnknownField, name)
 		}
 
+		err := workload.validate()
+		if err != nil {
+			return nil, fmt.Errorf("argo CD workload %s: %w", name, err)
+		}
+
 		values[key] = workload.helmValues()
+		if a.Placement.Node == "" && workload.Node == "" && len(workload.PreferredNodes) == 0 {
+			configurePlacement(argoMap(values, key), a.Placement)
+		}
 	}
 
-	if a.DefaultNode != "" {
+	if a.Placement.Node != "" {
 		values["global"] = map[string]any{
-			nodeSelectorKey: map[string]string{hostnameLabel: a.DefaultNode},
+			nodeSelectorKey: map[string]string{hostnameLabel: a.Placement.Node},
 		}
 	}
 
@@ -139,19 +155,19 @@ func (a argoSettings) configureArgoEndpoint(values map[string]any) {
 	server := argoMap(values, serverKey)
 	ingress := map[string]any{
 		argoControllerKey: "generic", argoEnabledKey: true, "hostname": a.Host,
-		"ingressClassName": a.IngressClass, tlsKey: a.TLSIssuer != "",
+		"ingressClassName": a.Ingress.Class, tlsKey: a.Ingress.Issuer != "",
 	}
-	if len(a.IngressLabels) != 0 {
-		ingress[labelsKey] = a.IngressLabels
+	if len(a.Ingress.Labels) != 0 {
+		ingress[labelsKey] = a.Ingress.Labels
 	}
 
-	if a.TLSIssuer != "" {
-		ingress[annotationsKey] = map[string]string{issuerAnnotation: a.TLSIssuer}
+	if a.Ingress.Issuer != "" {
+		ingress[annotationsKey] = map[string]string{issuerAnnotation: a.Ingress.Issuer}
 	}
 
 	server[ingressKey] = ingress
 
-	if a.IngressClass == traefikClass && a.TLSIssuer != "" {
+	if a.Ingress.Class == traefikClass && a.Ingress.Issuer != "" {
 		server["service"] = map[string]any{
 			typeKey: "ClusterIP",
 			annotationsKey: map[string]string{
@@ -178,7 +194,7 @@ func verifiedArgoTransport(host string, extraLabels map[string]string) map[strin
 				"meta.helm.sh/release-namespace": argoNamespace,
 			},
 		},
-		"spec": map[string]any{"serverName": host, "insecureSkipVerify": false},
+		workloadSpecKey: map[string]any{"serverName": host, "insecureSkipVerify": false},
 	}
 }
 
@@ -322,22 +338,12 @@ func (w argoWorkload) helmValues() map[string]any {
 		}
 	}
 
-	requests := make(map[string]string)
-	if w.CPU != "" {
-		requests[cpuKey] = w.CPU
+	if resources := w.values(); len(resources) > 0 {
+		values[resourcesKey] = resources
 	}
 
-	if w.Memory != "" {
-		requests[memoryKey] = w.Memory
-	}
-
-	if len(requests) != 0 {
-		argoMap(values, resourcesKey)[requestsKey] = requests
-	}
-
-	if w.MemoryMax != "" {
-		argoMap(values, resourcesKey)[limitsKey] = map[string]string{memoryKey: w.MemoryMax}
-	}
+	configurePlacement(values, podPlacement{Node: "", PreferredNodes: w.PreferredNodes})
+	w.Probes.apply(values)
 
 	if len(w.Env) != 0 {
 		env := make([]map[string]string, 0, len(w.Env))

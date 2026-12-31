@@ -1,11 +1,11 @@
-package main
+package platform
 
 import "fmt"
 
 func (g argoGrafana) configure(values map[string]any, host string) {
 	values[argoEnabledKey] = true
 	values["argocdUrl"] = "https://" + host
-	values["secret"] = map[string]any{"create": false, argoNameKey: g.Secret}
+	values["secret"] = map[string]any{createKey: false, argoNameKey: g.Secret}
 	values["notifiers"] = map[string]string{
 		"service.webhook.grafana": fmt.Sprintf(
 			"url: %s\nheaders:\n- name: Authorization\n  value: Bearer $grafana-api-key\n"+
